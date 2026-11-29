@@ -31,6 +31,7 @@ const LoginPage = lazyWithRetry(() => import('../pages/Auth/LoginPage'));
 
 const AdminDashboard = lazyWithRetry(() => import('../pages/Admin/AdminDashboard'));
 const UserManagement = lazyWithRetry(() => import('../pages/Admin/UserManagement'));
+const KanvasStudentManagement = lazyWithRetry(() => import('../pages/Admin/KanvasStudentManagement'));
 const SchoolDashboard = lazyWithRetry(() => import('../pages/School/SchoolDashboard'));
 const SchoolPemesanan = lazyWithRetry(() => import('../pages/School/SchoolPemesanan'));
 const SchoolPayment = lazyWithRetry(() => import('../pages/School/SchoolPayment'));
@@ -102,6 +103,11 @@ const AppRoutes = () => {
           <Route path="admin/users" element={
             <ProtectedRoute allowedRoles={['admin']}>
               <UserManagement />
+            </ProtectedRoute>
+          } />
+          <Route path="admin/kanvas-students" element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <KanvasStudentManagement />
             </ProtectedRoute>
           } />
 

@@ -70,6 +70,16 @@ const Sidebar = () => {
               </li>
               <li>
                 <NavLink
+                  to="/admin/kanvas-students"
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                  onClick={closeMobileNav}
+                >
+                  <span className="nav-icon">🎓</span>
+                  <span className="nav-text">Akun Siswa Kanvas</span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
                   to="/school/kanvas-orders"
                   className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
                   onClick={closeMobileNav}
