@@ -177,7 +177,7 @@ const AppRoutes = () => {
             </ProtectedRoute>
           } />
           <Route path="school/kanvas-orders" element={
-            <ProtectedRoute allowedRoles={['admin', 'sekolah', 'kopkar']}>
+            <ProtectedRoute allowedRoles={['sekolah']}>
               <SchoolKanvasOrders />
             </ProtectedRoute>
           } />
