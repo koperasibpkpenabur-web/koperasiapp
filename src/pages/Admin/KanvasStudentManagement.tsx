@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent, type FormEvent } from 'r
 import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import type { SchoolLevel } from '../../types';
+import KanvasTestingControlTab from './KanvasTestingControlTab';
 import './admin.css';
 
 interface StudentData {
@@ -29,6 +30,7 @@ interface ParentAccount {
 }
 
 const KanvasStudentManagement = () => {
+  const [activeTab, setActiveTab] = useState<'students' | 'testing'>('students');
   const [accounts, setAccounts] = useState<ParentAccount[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -447,15 +449,68 @@ const KanvasStudentManagement = () => {
 
   return (
     <div className="user-management">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
         <div>
-          <h2>🎓 Manajemen Akun Siswa (Kanvas)</h2>
+          <h2>🎓 Manajemen Kanvas PENABUR (Admin)</h2>
           <p style={{ margin: 0, color: '#64748b', fontSize: '0.9rem' }}>
-            Kelola data siswa & email Google untuk akses langsung belanja seragam di Kanvas PENABUR tanpa perlu registrasi ulang.
+            Kelola akun siswa Kanvas, mode uji coba sebelum peluncuran, serta pembersihan pesanan uji coba.
           </p>
         </div>
       </div>
 
+      {/* 2-Tab Navigation Bar */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '8px',
+          borderBottom: '2px solid #e2e8f0',
+          marginBottom: '20px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('students')}
+          style={{
+            padding: '10px 18px',
+            border: 'none',
+            borderBottom: activeTab === 'students' ? '3px solid #0F2C59' : '3px solid transparent',
+            background: activeTab === 'students' ? '#f8fafc' : 'transparent',
+            color: activeTab === 'students' ? '#0F2C59' : '#64748b',
+            fontWeight: activeTab === 'students' ? 800 : 600,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            borderRadius: '8px 8px 0 0',
+            transition: 'all 0.15s',
+          }}
+        >
+          🎓 Data Akun Siswa Kanvas
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('testing')}
+          style={{
+            padding: '10px 18px',
+            border: 'none',
+            borderBottom: activeTab === 'testing' ? '3px solid #d97706' : '3px solid transparent',
+            background: activeTab === 'testing' ? '#fffbeb' : 'transparent',
+            color: activeTab === 'testing' ? '#92400e' : '#64748b',
+            fontWeight: activeTab === 'testing' ? 800 : 600,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            borderRadius: '8px 8px 0 0',
+            transition: 'all 0.15s',
+          }}
+        >
+          🧪 Kontrol Uji Coba & Reset Pesanan
+        </button>
+      </div>
+
+      {activeTab === 'testing' ? (
+        <KanvasTestingControlTab />
+      ) : (
+        <>
       {/* Ringkasan Statistik */}
       <div className="admin-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px', marginBottom: '20px' }}>
         <div className="stat-card" style={{ padding: '16px' }}>
@@ -902,6 +957,8 @@ const KanvasStudentManagement = () => {
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

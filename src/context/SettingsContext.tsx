@@ -8,6 +8,8 @@ import {
   sortAcademicYears,
 } from '../utils/academicYear';
 
+export type KanvasAppMode = 'live' | 'testing' | 'aksara_closed';
+
 interface SettingsContextType {
   phase1Open: boolean;
   phase2Open: boolean;
@@ -21,6 +23,7 @@ interface SettingsContextType {
   gdrivePaymentFolderUrl: string;
   activeAcademicYear: string;
   academicYears: string[];
+  kanvasAppMode: KanvasAppMode;
   updatePhaseStatus: (phase: 1 | 2, isOpen: boolean) => Promise<void>;
   updateTambahanSettings: (settings: {
     isOpen?: boolean;
@@ -32,6 +35,7 @@ interface SettingsContextType {
   updateGdriveWebAppUrl: (url: string, folderUrl?: string, paymentFolderUrl?: string) => Promise<void>;
   updateActiveAcademicYear: (year: string) => Promise<void>;
   addAcademicYear: (year: string) => Promise<void>;
+  updateKanvasAppMode: (mode: KanvasAppMode) => Promise<void>;
   isLoading: boolean;
 }
 
@@ -50,6 +54,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [gdrivePaymentFolderUrl, setGdrivePaymentFolderUrl] = useState('');
   const [activeAcademicYear, setActiveAcademicYear] = useState<string>(DEFAULT_ACADEMIC_YEAR);
   const [academicYears, setAcademicYears] = useState<string[]>([...DEFAULT_ACADEMIC_YEARS]);
+  const [kanvasAppMode, setKanvasAppMode] = useState<KanvasAppMode>('live');
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchSettings = useCallback(async () => {
@@ -68,6 +73,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const gdrivePaymentFolder = data.find(d => d.key === 'gdrive_payment_folder_url');
       const activeYearRow = data.find(d => d.key === 'active_academic_year');
       const yearListRow = data.find(d => d.key === 'academic_years_list');
+      const kanvasModeRow = data.find(d => d.key === 'kanvas_app_mode');
       
       if (p1) setPhase1Open(p1.value === 'true');
       if (p2) setPhase2Open(p2.value === 'true');
@@ -79,6 +85,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       if (gdriveUrl) setGdriveWebAppUrl(gdriveUrl.value || '');
       if (gdriveFolder) setGdriveFolderUrl(gdriveFolder.value || '');
       if (gdrivePaymentFolder) setGdrivePaymentFolderUrl(gdrivePaymentFolder.value || '');
+      if (kanvasModeRow && (kanvasModeRow.value === 'testing' || kanvasModeRow.value === 'live' || kanvasModeRow.value === 'aksara_closed')) {
+        setKanvasAppMode(kanvasModeRow.value);
+      } else {
+        setKanvasAppMode('live');
+      }
 
       const resolvedActiveYear = resolveAcademicYear(activeYearRow?.value, DEFAULT_ACADEMIC_YEAR);
       setActiveAcademicYear(resolvedActiveYear);
@@ -178,6 +189,23 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     await fetchSettings();
   };
 
+  const updateKanvasAppMode = async (mode: KanvasAppMode) => {
+    const upserts: { key: string; value: string }[] = [
+      { key: 'kanvas_app_mode', value: mode },
+    ];
+    // Pilihan B: Mode 'aksara_closed' menutup pemesanan sekolah ke koperasi di Aksara (Tahap 1, Tahap 2, Tambahan),
+    // tanpa menutup pemesanan di Kanvas.
+    if (mode === 'aksara_closed') {
+      upserts.push(
+        { key: 'phase_1_open', value: 'false' },
+        { key: 'phase_2_open', value: 'false' },
+        { key: 'tambahan_open', value: 'false' }
+      );
+    }
+    await supabase.from('app_settings').upsert(upserts);
+    await fetchSettings();
+  };
+
   return (
     <SettingsContext.Provider value={{ 
       phase1Open, 
@@ -192,11 +220,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       gdrivePaymentFolderUrl,
       activeAcademicYear,
       academicYears,
+      kanvasAppMode,
       updatePhaseStatus, 
       updateTambahanSettings,
       updateGdriveWebAppUrl,
       updateActiveAcademicYear,
       addAcademicYear,
+      updateKanvasAppMode,
       isLoading 
     }}>
       {children}
