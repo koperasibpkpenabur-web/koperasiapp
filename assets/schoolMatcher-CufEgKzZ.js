@@ -1,0 +1,1 @@
+function e(e){return e?e.replace(/\s*\([^)]*\)/g,``).trim():``}function t(t,n){if(!t||!n)return!1;let r=e(t).toLowerCase().replace(/\s+/g,` `),i=e(n).toLowerCase().replace(/\s+/g,` `);return!r||!i?!1:r===i||r.includes(i)||i.includes(r)}export{t as n,e as t};
