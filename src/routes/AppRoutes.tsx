@@ -48,6 +48,7 @@ const SchoolRekap = lazyWithRetry(() => import('../pages/School/SchoolRekap'));
 const PengurusDashboard = lazyWithRetry(() => import('../pages/Pengurus/PengurusDashboard'));
 const GuruOtsPemesanan = lazyWithRetry(() => import('../pages/GuruOts/GuruOtsPemesanan'));
 const SchoolKanvasOrders = lazyWithRetry(() => import('../pages/School/SchoolKanvasOrders'));
+const TerimaBarangPage = lazyWithRetry(() => import('../pages/Public/TerimaBarangPage'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px', color: '#64748b', fontSize: '0.95rem', gap: '8px' }}>
@@ -84,6 +85,7 @@ const AppRoutes = () => {
           path="/login"
           element={isAuthenticated ? <RootRedirect /> : <LoginPage />}
         />
+        <Route path="/terima-barang" element={<TerimaBarangPage />} />
 
         {/* Protected routes inside MainLayout */}
         <Route path="/" element={

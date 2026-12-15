@@ -3,6 +3,8 @@ import { saveAs } from 'file-saver';
 import type { Order } from '../types';
 import { resolveAcademicYear } from './academicYear';
 import { resolveItemUnit } from './formatUnit';
+import { buildOrderReceiveUrl } from './orderQrToken';
+import { renderQrPngDataUrl } from './qrCode';
 
 const terbilang = (angka: number): string => {
   const huruf = ["", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas"];
@@ -53,6 +55,7 @@ export const generateSuratJalanExcel = async (order: Order) => {
     { width: 10 },  // E: Satuan
     { width: 18 },  // F: Harga
     { width: 20 },  // G: Jumlah
+    { width: 9 },   // H: Cek
   ];
 
   // Title
@@ -61,7 +64,7 @@ export const generateSuratJalanExcel = async (order: Order) => {
   cellA1.value = 'KOPERASI KONSUMEN KARYAWAN BPK PENABUR JAKARTA';
   cellA1.font = titleFontStyle;
 
-  worksheet.mergeCells('F1:G1');
+  worksheet.mergeCells('F1:H1');
   const cellF1 = worksheet.getCell('F1');
   cellF1.value = `Tanggal: ${today}`;
   cellF1.font = fontStyle;
@@ -80,13 +83,13 @@ export const generateSuratJalanExcel = async (order: Order) => {
   worksheet.getCell('A4').font = fontStyle;
 
   // Surat Jalan Center
-  worksheet.mergeCells('A6:G6');
+  worksheet.mergeCells('A6:H6');
   const titleCell = worksheet.getCell('A6');
   titleCell.value = 'Surat Jalan';
   titleCell.font = { ...titleFontStyle, underline: true };
   titleCell.alignment = { horizontal: 'center' };
 
-  worksheet.mergeCells('A7:G7');
+  worksheet.mergeCells('A7:H7');
   const orderIdCell = worksheet.getCell('A7');
   orderIdCell.value = `No. Pesanan: ${order.id}  |  Tahun Ajaran: ${resolveAcademicYear(order.academicYear)}`;
   orderIdCell.font = fontStyle;
@@ -96,7 +99,7 @@ export const generateSuratJalanExcel = async (order: Order) => {
   worksheet.addRow([]);
 
   // Table Headers
-  const headerRow = worksheet.addRow(['No', 'Nama Barang', 'Size', 'Qty', 'Satuan', 'Harga', 'Jumlah']);
+  const headerRow = worksheet.addRow(['No', 'Nama Barang', 'Size', 'Qty', 'Satuan', 'Harga', 'Jumlah', 'Cek']);
   headerRow.eachCell((cell) => {
     cell.font = boldFontStyle;
     cell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -121,13 +124,15 @@ export const generateSuratJalanExcel = async (order: Order) => {
       item.quantity,
       unit,
       harga,
-      jumlah
+      jumlah,
+      '[   ]'
     ]);
 
     row.getCell(1).alignment = { horizontal: 'center' };
     row.getCell(3).alignment = { horizontal: 'center' };
     row.getCell(4).alignment = { horizontal: 'center' };
     row.getCell(5).alignment = { horizontal: 'center' };
+    row.getCell(8).alignment = { horizontal: 'center' };
     
     // Formatting currency
     row.getCell(6).numFmt = '"Rp"#,##0';
@@ -158,7 +163,7 @@ export const generateSuratJalanExcel = async (order: Order) => {
   totalValueCell.font = boldFontStyle;
 
   // Add borders for total row
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 1; i <= 8; i++) {
     worksheet.getCell(totalRowIndex, i).border = {
       top: { style: 'thin' },
       left: { style: 'thin' },
@@ -169,7 +174,7 @@ export const generateSuratJalanExcel = async (order: Order) => {
 
   // Terbilang
   const terbilangRowIdx = worksheet.rowCount + 2;
-  worksheet.mergeCells(`A${terbilangRowIdx}:G${terbilangRowIdx}`);
+  worksheet.mergeCells(`A${terbilangRowIdx}:H${terbilangRowIdx}`);
   const terbilangCell = worksheet.getCell(`A${terbilangRowIdx}`);
   terbilangCell.value = `Terbilang: ${terbilang(order.totalPriceStudent || 0)} Rupiah`;
   terbilangCell.font = { name: 'Times New Roman', size: 11, bold: true, italic: true };
@@ -218,6 +223,22 @@ export const generateSuratJalanExcel = async (order: Order) => {
   worksheet.getCell(`F${sigRowIdx4}`).value = 'Sri Mulyani';
   worksheet.getCell(`F${sigRowIdx4}`).font = fontStyle;
   worksheet.getCell(`F${sigRowIdx4}`).alignment = { horizontal: 'center' };
+
+  // Embed QR Code Terima Barang di sebelah kanan blok tanda tangan
+  const qrDataUrl = renderQrPngDataUrl(buildOrderReceiveUrl(order.id), 220);
+  if (qrDataUrl) {
+    const qrImageId = workbook.addImage({
+      base64: qrDataUrl,
+      extension: 'png',
+    });
+    worksheet.addImage(qrImageId, {
+      tl: { col: 7, row: sigRowIdx1 - 1 },
+      ext: { width: 105, height: 105 },
+    });
+    worksheet.getCell(`H${sigRowIdx4 + 1}`).value = 'Scan QR Terima';
+    worksheet.getCell(`H${sigRowIdx4 + 1}`).font = { name: 'Times New Roman', size: 8, bold: true };
+    worksheet.getCell(`H${sigRowIdx4 + 1}`).alignment = { horizontal: 'center' };
+  }
 
   // Write and download
   const buffer = await workbook.xlsx.writeBuffer();

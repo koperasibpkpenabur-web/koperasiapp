@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useOrders } from '../../context/OrderContext';
 
@@ -13,12 +13,14 @@ const formatRupiah = (angka: number) =>
  */
 const CartModalGlobal = () => {
   const { user } = useAuth();
-  const { cartItems, setCartItems, showCartModal, setShowCartModal } = useOrders();
+  const { cartItems, setCartItems, setCartPhase, showCartModal, setShowCartModal } = useOrders();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  // Hanya tampil untuk role sekolah / guru_ots
+  // Hanya tampil untuk role sekolah / guru_ots, dan jangan timpa modal milik halaman /school/pemesanan
   if (!showCartModal) return null;
   if (!user || (user.role !== 'sekolah' && user.role !== 'guru_ots')) return null;
+  if (location.pathname === '/school/pemesanan') return null;
 
   const totalStudent = cartItems.reduce((acc, it) => acc + (it.priceStudent * it.quantity), 0);
   const totalFee     = cartItems.reduce((acc, it) => acc + (it.feeSchool   * it.quantity), 0);
@@ -35,10 +37,15 @@ const CartModalGlobal = () => {
     const updated = [...cartItems];
     updated.splice(index, 1);
     setCartItems(updated);
+    if (updated.length === 0) {
+      setCartPhase('');
+    }
   };
 
   const handleGoToPemesanan = () => {
-    setShowCartModal(false);
+    if (cartItems.length === 0) {
+      setShowCartModal(false);
+    }
     navigate('/school/pemesanan');
   };
 

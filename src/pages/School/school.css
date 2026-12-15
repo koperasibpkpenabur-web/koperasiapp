@@ -319,10 +319,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 40; /* Lower than sidebar (50) and topbar (45) */
+  z-index: 1000;
   padding: 20px;
-  padding-left: calc(270px + 20px); /* Center within the remaining content area */
-  padding-top: calc(64px + 20px);
   animation: fadeInOverlay 0.2s ease-out;
 }
 

@@ -5,6 +5,7 @@ import { useReturns } from '../../context/ReturnContext';
 import { useSettings } from '../../context/SettingsContext';
 import { supabase } from '../../lib/supabase';
 import { buildAcademicYearOptions, resolveAcademicYear } from '../../utils/academicYear';
+import { getSchoolDefaultPin } from '../../utils/orderQrToken';
 import './school.css';
 
 const SchoolDashboard = () => {
@@ -100,6 +101,14 @@ const SchoolDashboard = () => {
             <span style={{ marginLeft: '8px', padding: '2px 10px', borderRadius: '99px', background: '#dbeafe', color: '#1e40af', fontSize: '0.78rem', fontWeight: 700 }}>
               TA Aktif: {activeAcademicYear}
             </span>
+            {user?.role === 'sekolah' && (
+              <span
+                style={{ marginLeft: '8px', padding: '2px 10px', borderRadius: '99px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: '0.78rem', fontWeight: 700 }}
+                title="Gunakan PIN ini saat scan QR Surat Jalan untuk verifikasi penerimaan barang"
+              >
+                🔐 PIN Terima QR: {getSchoolDefaultPin(user.schoolName || user.name)}
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -62,7 +62,7 @@ function groupByCatalog(catalog: any[]) {
 
 const SchoolPemesanan = () => {
   const { user } = useAuth();
-  const { createOrder, receiveOrder, partialReceiveOrder, requestCancelOrder, deleteOrder, cartItems, setCartItems, showCartModal, setShowCartModal } = useOrders();
+  const { createOrder, receiveOrder, partialReceiveOrder, requestCancelOrder, deleteOrder, cartItems, setCartItems, cartPhase, setCartPhase, showCartModal, setShowCartModal } = useOrders();
   const { getProductsByLevel } = useProducts();
   const { getReturnsBySchoolId } = useReturns();
   const {
@@ -290,7 +290,6 @@ const SchoolPemesanan = () => {
   const [selectedItems, setSelectedItems] = useState<OrderItem[]>([]);
   const [matrixItems, setMatrixItems] = useState<any[]>([]);
   const [notes, setNotes] = useState('');
-  const [cartPhase, setCartPhase] = useState<'Tahap 1' | 'Tambahan Tahap 1' | 'Tahap 2' | 'Tambahan Tahap 2' | 'Tambahan Mingguan' | ''>('');
   const [formError, setFormError] = useState('');
 
   // Offline Excel Template & Strict Upload Review states
@@ -416,6 +415,9 @@ const SchoolPemesanan = () => {
     const updated = [...cartItems];
     updated.splice(index, 1);
     setCartItems(updated);
+    if (updated.length === 0) {
+      setCartPhase('');
+    }
   };
 
   const handleProductSelect = (index: number, productName: string) => {
@@ -443,7 +445,7 @@ const SchoolPemesanan = () => {
   };
 
   const handleQuantityChange = (index: number, qty: number) => {
-    const validQty = Math.max(1, qty);
+    const validQty = Math.max(0, qty);
     setSelectedItems((prev) =>
       prev.map((item, i) => {
         if (i === index) {
@@ -1040,6 +1042,7 @@ const SchoolPemesanan = () => {
 
     if (result.success) {
       setCartItems([]);
+      setCartPhase('');
       setNotes('');
       setShowCartModal(false);
       refetchData(); // Refresh data agar pesanan baru dan angka "Menunggu" langsung muncul
@@ -1300,7 +1303,7 @@ const SchoolPemesanan = () => {
           className={`tab-button ${activeTab === 'active' ? 'active' : ''}`}
           onClick={() => { setActiveTab('active'); setCurrentPage(1); }}
         >
-          📋 Pesanan Berjalan ({paginatedOrders.length})
+          📋 Pesanan Berjalan ({pendingCount + approvedCount + shippedCount})
         </button>
         <button
           className={`tab-button ${activeTab === 'received' ? 'active' : ''}`}

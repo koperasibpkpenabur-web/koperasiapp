@@ -3,6 +3,8 @@ import type { Order } from '../../types';
 import { resolveAcademicYear } from '../../utils/academicYear';
 import { resolveItemUnit } from '../../utils/formatUnit';
 import { findMatchingOrderLine } from '../../utils/orderItemMatch';
+import { buildOrderReceiveUrl } from '../../utils/orderQrToken';
+import { QrCodeSvg } from '../../utils/qrCode';
 
 const formatRupiah = (angka: number) => {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
@@ -99,8 +101,9 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
           <td style={{ border: '1px solid #000', padding: '3px 5px', textAlign: 'center' }}>{item.size || '-'}</td>
           <td style={{ border: '1px solid #000', padding: '3px 5px', textAlign: 'center', fontWeight: 'bold' }}>{item.renderQty}</td>
           <td style={{ border: '1px solid #000', padding: '3px 5px', textAlign: 'center' }}>{unit}</td>
-          <td style={{ border: '1px solid #000', padding: '3px 5px', textAlign: 'right' }}>{formatRupiah(harga)}</td>
-          <td style={{ border: '1px solid #000', padding: '3px 5px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(jumlah)}</td>
+          <td style={{ border: '1.5px solid #000', padding: '3px 5px', textAlign: 'right' }}>{formatRupiah(harga)}</td>
+          <td style={{ border: '1.5px solid #000', padding: '3px 5px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(jumlah)}</td>
+          <td style={{ border: '1.5px solid #000', padding: '3px 5px', textAlign: 'center' }}>[&nbsp;&nbsp;]</td>
         </tr>
       );
     });
@@ -118,11 +121,11 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
         padding-left: 5mm;
       }
       .print-surat-jalan {
-        font-family: 'Times New Roman', Times, serif !important;
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
+        font-family: Arial, Helvetica, sans-serif !important;
+        -webkit-font-smoothing: none;
         color: #000000 !important;
         font-size: 13.5px !important;
+        font-weight: 500;
         line-height: 1.3;
       }
       .print-surat-jalan h1,
@@ -131,7 +134,7 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
       .print-surat-jalan h4,
       .print-surat-jalan h5,
       .print-surat-jalan h6 {
-        font-family: 'Times New Roman', Times, serif !important;
+        font-family: Arial, Helvetica, sans-serif !important;
         color: #000000 !important;
       }
       .print-surat-jalan table {
@@ -139,7 +142,7 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
         border-collapse: collapse;
       }
       .print-surat-jalan table th, .print-surat-jalan table td {
-        border: 1px solid #000000 !important;
+        border: 1.5px solid #000000 !important;
         font-size: 13.5px !important;
         padding: 3px 5px !important; 
         color: #000000 !important;
@@ -200,15 +203,17 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
                 <th style={{ border: '1px solid #000', padding: '3px 5px', width: '10%', textAlign: 'center' }}>Size</th>
                 <th style={{ border: '1px solid #000', padding: '3px 5px', width: '6%', textAlign: 'center' }}>Qty</th>
                 <th style={{ border: '1px solid #000', padding: '3px 5px', width: '8%', textAlign: 'center' }}>Satuan</th>
-                <th style={{ border: '1px solid #000', padding: '3px 5px', width: '15%', textAlign: 'right' }}>Harga</th>
-                <th style={{ border: '1px solid #000', padding: '3px 5px', width: '17%', textAlign: 'right' }}>Jumlah</th>
+                <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '15%', textAlign: 'right' }}>Harga</th>
+                <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '17%', textAlign: 'right' }}>Jumlah</th>
+                <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '7%', textAlign: 'center' }}>Cek</th>
               </tr>
             </thead>
             <tbody>
               {renderTableRows(kopkarItems.length > 0 ? kopkarItems : vendorItems)}
               <tr>
-                <td colSpan={6} style={{ border: '1px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>Total Keseluruhan</td>
-                <td style={{ border: '1px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(grandTotal)}</td>
+                <td colSpan={6} style={{ border: '1.5px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>Total Keseluruhan</td>
+                <td style={{ border: '1.5px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(grandTotal)}</td>
+                <td style={{ border: '1.5px solid #000', padding: '4px 6px' }}></td>
               </tr>
             </tbody>
           </table>
@@ -225,15 +230,17 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
                   <th style={{ border: '1px solid #000', padding: '3px 5px', width: '10%', textAlign: 'center' }}>Size</th>
                   <th style={{ border: '1px solid #000', padding: '3px 5px', width: '6%', textAlign: 'center' }}>Qty</th>
                   <th style={{ border: '1px solid #000', padding: '3px 5px', width: '8%', textAlign: 'center' }}>Satuan</th>
-                  <th style={{ border: '1px solid #000', padding: '3px 5px', width: '15%', textAlign: 'right' }}>Harga</th>
-                  <th style={{ border: '1px solid #000', padding: '3px 5px', width: '17%', textAlign: 'right' }}>Jumlah</th>
+                  <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '15%', textAlign: 'right' }}>Harga</th>
+                  <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '17%', textAlign: 'right' }}>Jumlah</th>
+                  <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '7%', textAlign: 'center' }}>Cek</th>
                 </tr>
               </thead>
               <tbody>
                 {renderTableRows(kopkarItems)}
                 <tr>
-                  <td colSpan={6} style={{ border: '1px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>Sub-Total Koperasi</td>
-                  <td style={{ border: '1px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(totalKopkar)}</td>
+                  <td colSpan={6} style={{ border: '1.5px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>Sub-Total Koperasi</td>
+                  <td style={{ border: '1.5px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(totalKopkar)}</td>
+                  <td style={{ border: '1.5px solid #000', padding: '4px 6px' }}></td>
                 </tr>
               </tbody>
             </table>
@@ -249,15 +256,17 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
                   <th style={{ border: '1px solid #000', padding: '3px 5px', width: '10%', textAlign: 'center' }}>Size</th>
                   <th style={{ border: '1px solid #000', padding: '3px 5px', width: '6%', textAlign: 'center' }}>Qty</th>
                   <th style={{ border: '1px solid #000', padding: '3px 5px', width: '8%', textAlign: 'center' }}>Satuan</th>
-                  <th style={{ border: '1px solid #000', padding: '3px 5px', width: '15%', textAlign: 'right' }}>Harga</th>
-                  <th style={{ border: '1px solid #000', padding: '3px 5px', width: '17%', textAlign: 'right' }}>Jumlah</th>
+                  <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '15%', textAlign: 'right' }}>Harga</th>
+                  <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '17%', textAlign: 'right' }}>Jumlah</th>
+                  <th style={{ border: '1.5px solid #000', padding: '3px 5px', width: '7%', textAlign: 'center' }}>Cek</th>
                 </tr>
               </thead>
               <tbody>
                 {renderTableRows(vendorItems)}
                 <tr>
-                  <td colSpan={6} style={{ border: '1px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>Sub-Total Vendor</td>
-                  <td style={{ border: '1px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(totalVendor)}</td>
+                  <td colSpan={6} style={{ border: '1.5px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>Sub-Total Vendor</td>
+                  <td style={{ border: '1.5px solid #000', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(totalVendor)}</td>
+                  <td style={{ border: '1.5px solid #000', padding: '4px 6px' }}></td>
                 </tr>
               </tbody>
             </table>
@@ -285,16 +294,23 @@ const SuratJalanPrint: React.FC<Props> = ({ order }) => {
         </ol>
       </div>
 
-      {/* Tanda Tangan */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13.5px', marginTop: '16px', pageBreakInside: 'avoid' }}>
-        <div style={{ textAlign: 'center', width: '140px' }}>
+      {/* Tanda Tangan + QR Code */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', fontSize: '13.5px', marginTop: '14px', pageBreakInside: 'avoid' }}>
+        <div style={{ textAlign: 'center', width: '150px' }}>
           <div>Diterima oleh,</div>
-          <div style={{ marginTop: '30px', borderBottom: '1px solid #000' }}></div>
+          <div style={{ marginTop: '34px', borderBottom: '1.5px solid #000' }}></div>
         </div>
-        <div style={{ textAlign: 'center', width: '140px' }}>
+        <div style={{ textAlign: 'center', width: '150px' }}>
           <div>Pengirim,</div>
-          <div style={{ marginTop: '30px', borderBottom: '1px solid #000' }}></div>
+          <div style={{ marginTop: '34px', borderBottom: '1.5px solid #000' }}></div>
           <div style={{ marginTop: '2px', fontWeight: 'bold' }}>Sri Mulyani</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1.5px solid #000', padding: '4px 6px' }}>
+          <QrCodeSvg value={buildOrderReceiveUrl(order.id)} size={72} quietZone={2} />
+          <div style={{ fontSize: '10px', lineHeight: 1.25, maxWidth: '85px' }}>
+            <div style={{ fontWeight: 'bold' }}>SCAN QR TERIMA</div>
+            <div>Ceklis &amp; konfirmasi barang via HP</div>
+          </div>
         </div>
       </div>
     </div>

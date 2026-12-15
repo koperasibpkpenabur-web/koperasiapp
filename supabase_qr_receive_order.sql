@@ -16,6 +16,7 @@ AS $$
 DECLARE
   v_order RECORD;
   v_total_items int := 0;
+  v_items jsonb := '[]'::jsonb;
   v_pin text;
 BEGIN
   -- Cari pesanan
@@ -24,9 +25,23 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Pesanan tidak ditemukan.');
   END IF;
 
-  -- Hitung total kuantiti barang
-  SELECT COALESCE(SUM(quantity), 0) INTO v_total_items 
-  FROM public.order_items 
+  -- Ambil daftar item & hitung total kuantiti barang
+  SELECT
+    COALESCE(SUM(quantity), 0),
+    COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'productId', product_id,
+          'name', name,
+          'type', type,
+          'size', size,
+          'quantity', quantity
+        )
+      ),
+      '[]'::jsonb
+    )
+  INTO v_total_items, v_items
+  FROM public.order_items
   WHERE order_id = p_order_id;
 
   -- Ambil PIN sekolah jika tersimpan di app_settings
@@ -48,6 +63,7 @@ BEGIN
     'shipping_info', v_order.shipping_info,
     'receive_info', v_order.receive_info,
     'total_items', v_total_items,
+    'items', v_items,
     'has_custom_pin', (v_pin IS NOT NULL AND trim(v_pin) <> '')
   );
 END;
@@ -56,13 +72,17 @@ $$;
 GRANT EXECUTE ON FUNCTION public.get_order_for_qr_receive(text, text) TO anon, authenticated, service_role;
 
 
--- 2. Fungsi Publik Aman untuk Konfirmasi Terima Pesanan via QR Scan
+-- 2. Fungsi Publik Aman untuk Konfirmasi Terima Pesanan via QR Scan (dengan ceklis per item)
+DROP FUNCTION IF EXISTS public.receive_order_via_qr(text, text, text, text, text);
+
 CREATE OR REPLACE FUNCTION public.receive_order_via_qr(
   p_order_id text,
   p_token text,
   p_recipient_name text,
   p_notes text,
-  p_school_pin text DEFAULT NULL
+  p_school_pin text DEFAULT NULL,
+  p_received_items jsonb DEFAULT NULL,
+  p_is_partial boolean DEFAULT false
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -122,10 +142,26 @@ BEGIN
     'receivedBy', trim(p_recipient_name),
     'receivedVia', 'qr_scan_surat_jalan',
     'isChecked', true,
+    'isPartial', COALESCE(p_is_partial, false),
+    'receivedItems', COALESCE(p_received_items, '[]'::jsonb),
     'notes', NULLIF(trim(p_notes), '')
   );
 
-  -- Update status pesanan
+  IF COALESCE(p_is_partial, false) THEN
+    -- Diterima sebagian: status tetap 'shipped' agar Koperasi bisa kirim kekurangan
+    UPDATE public.orders
+    SET receive_info = v_receive_info
+    WHERE id = p_order_id;
+
+    RETURN jsonb_build_object(
+      'success', true,
+      'is_partial', true,
+      'message', 'Penerimaan sebagian berhasil dicatat. Sisa kekurangan dilaporkan ke Koperasi.',
+      'receive_info', v_receive_info
+    );
+  END IF;
+
+  -- Update status pesanan selesai diterima
   UPDATE public.orders
   SET status = 'received',
       receive_info = v_receive_info
@@ -193,4 +229,4 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.receive_order_via_qr(text, text, text, text, text) TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.receive_order_via_qr(text, text, text, text, text, jsonb, boolean) TO anon, authenticated, service_role;

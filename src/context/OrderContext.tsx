@@ -26,6 +26,8 @@ interface OrderContextType {
   getOrdersBySchoolId: (schoolUserId: string) => Promise<Order[]>;
   cartItems: OrderItem[];
   setCartItems: React.Dispatch<React.SetStateAction<OrderItem[]>>;
+  cartPhase: string;
+  setCartPhase: React.Dispatch<React.SetStateAction<string>>;
   showCartModal: boolean;
   setShowCartModal: React.Dispatch<React.SetStateAction<boolean>>;
 }
@@ -34,6 +36,7 @@ const OrderContext = createContext<OrderContextType | null>(null);
 
 export function OrderProvider({ children }: { children: ReactNode }) {
   const [cartItems, setCartItems] = useState<OrderItem[]>([]);
+  const [cartPhase, setCartPhase] = useState<string>('');
   const [showCartModal, setShowCartModal] = useState(false);
 
   const createOrder = useCallback(
@@ -560,6 +563,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         getOrdersBySchoolId,
         cartItems,
         setCartItems,
+        cartPhase,
+        setCartPhase,
         showCartModal,
         setShowCartModal,
       }}

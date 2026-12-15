@@ -518,6 +518,54 @@ function createQRCode(text: string, errorCorrectionLevel = QRErrorCorrectionLeve
   return qr;
 }
 
+export function getQrMatrix(value: string): { count: number; modules: boolean[][] } | null {
+  if (!value) return null;
+  try {
+    const qr = createQRCode(value);
+    const count = qr.getModuleCount();
+    const modules: boolean[][] = [];
+    for (let r = 0; r < count; r++) {
+      const row: boolean[] = [];
+      for (let c = 0; c < count; c++) {
+        row.push(qr.isDark(r, c));
+      }
+      modules.push(row);
+    }
+    return { count, modules };
+  } catch (err) {
+    console.warn('Gagal membuat matriks QR Code:', err);
+    return null;
+  }
+}
+
+export function renderQrPngDataUrl(value: string, pixelSize = 240, quietZone = 3): string | null {
+  const matrix = getQrMatrix(value);
+  if (!matrix || typeof document === 'undefined') return null;
+
+  const totalModules = matrix.count + quietZone * 2;
+  const scale = Math.max(2, Math.floor(pixelSize / totalModules));
+  const canvasSize = totalModules * scale;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasSize;
+  canvas.height = canvasSize;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvasSize, canvasSize);
+  ctx.fillStyle = '#000000';
+
+  for (let r = 0; r < matrix.count; r++) {
+    for (let c = 0; c < matrix.count; c++) {
+      if (matrix.modules[r][c]) {
+        ctx.fillRect((c + quietZone) * scale, (r + quietZone) * scale, scale, scale);
+      }
+    }
+  }
+  return canvas.toDataURL('image/png');
+}
+
 export interface QrCodeSvgProps {
   value: string;
   size?: number;
