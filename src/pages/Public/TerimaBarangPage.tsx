@@ -75,8 +75,8 @@ interface ChecklistRow {
 
 export const TerimaBarangPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const orderId = searchParams.get('id') || '';
-  const token = searchParams.get('token') || '';
+  const orderId = searchParams.get('id') || searchParams.get('i') || '';
+  const token = searchParams.get('token') || searchParams.get('t') || '';
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);

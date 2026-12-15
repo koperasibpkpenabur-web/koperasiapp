@@ -1,0 +1,39 @@
+====================================================================
+PANDUAN SINGKAT AKSARA PRINT BRIDGE (EPSON LX-310 ESC/P + SumatraPDF)
+====================================================================
+
+Folder ini TIDAK memerlukan install Node.js atau Python. Cukup Windows
+10/11 + aplikasi SumatraPDF yang sudah terinstall.
+
+1. DI LAPTOP ADMIN GUDANG (yang tercolok USB printer EPSON LX-310 ESC/P):
+   - Copy seluruh folder "print-bridge" ini ke Laptop Admin Gudang
+     (misal taruh di C:\AKSARA\print-bridge).
+   - Klik kanan 2x (double-click) file: start-print-bridge.bat
+   - Pastikan di jendela hitam tertulis:
+     Sumatra : C:\...\SumatraPDF.exe (hijau)
+     Status  : Printer terdeteksi di Windows
+   - Biarkan jendela tersebut terbuka selama jam kerja (boleh di-minimize).
+   - Agar otomatis nyala saat laptop dihidupkan:
+     Klik kanan "start-print-bridge.bat" -> Create shortcut -> tekan Win + R
+     -> ketik "shell:startup" -> pindahkan shortcut ke folder Startup tersebut.
+
+2. SETTING DRIVER EPSON LX-310 DI WINDOWS (PENTING!):
+   - Buka Control Panel -> Devices and Printers -> klik kanan
+     "EPSON LX-310 ESC/P" -> Printing Preferences:
+     * Ukuran kertas / Paper Size : pilih 24 x 14 cm (atau Custom 240 x 140 mm)
+     * Print Quality / Resolusi   : High / 240 x 144 dpi
+     * Jika ada opsi Dithering/Halftone: pilih None / Solid
+
+3. UNTUK TEMAN ADMIN LAIN DI MEJA LAIN (CETAK KE PRINTER YANG SAMA VIA JARINGAN):
+   - Di Laptop Admin Gudang: Printer Properties -> tab Sharing -> centang
+     "Share this printer" (misal nama share: EPSON LX-310 ESC/P).
+   - Di laptop meja lain (yang ingin ikut 1-klik Print langsung ke gudang):
+     a) Sambungkan printer jaringan dari Laptop Admin Gudang di Windows.
+     b) Install SumatraPDF di laptop meja tersebut.
+     c) Copy folder "print-bridge" ke laptop meja tersebut, lalu buka
+        config.json dan pastikan "printerName" sama persis dengan nama
+        printer di Windows laptop tersebut (misal "\\LAPTOP-GUDANG\EPSON LX-310 ESC/P"
+        atau nama lokal hasil add printer).
+     d) Jalankan start-print-bridge.bat.
+   - Catatan: Jika di meja lain belum pasang print-bridge, tombol Print di web
+     tetap otomatis membuka PDF 24x14 cm di browser seperti biasa (aman).

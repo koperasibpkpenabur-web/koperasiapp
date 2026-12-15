@@ -86,6 +86,7 @@ const AppRoutes = () => {
           element={isAuthenticated ? <RootRedirect /> : <LoginPage />}
         />
         <Route path="/terima-barang" element={<TerimaBarangPage />} />
+        <Route path="/q" element={<TerimaBarangPage />} />
 
         {/* Protected routes inside MainLayout */}
         <Route path="/" element={

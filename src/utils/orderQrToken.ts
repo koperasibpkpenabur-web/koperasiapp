@@ -34,7 +34,7 @@ export function buildOrderReceiveUrl(orderId: string): string {
       ? window.location.origin
       : 'https://koperasibpkpenabur-web.github.io';
   const baseUrl = (import.meta.env.BASE_URL || '/koperasiapp/').replace(/\/$/, '');
-  return `${origin}${baseUrl}/terima-barang?id=${encodeURIComponent(orderId)}&token=${token}`;
+  return `${origin}${baseUrl}/q?i=${encodeURIComponent(orderId)}&t=${token}`;
 }
 
 /**

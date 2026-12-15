@@ -2232,3 +2232,164 @@ html.force-mobile .kain-model-selector-row {
 html.force-mobile .kain-modal-row {
   grid-template-columns: 1fr !important;
 }
+
+/* Surat Jalan Print & Download Dropdown */
+.sj-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.sj-dropdown-wrap.full-width {
+  width: 100%;
+}
+
+.btn-sj-print {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn-sj-print:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.btn-sj-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn-sj-download:hover,
+.btn-sj-download.open {
+  background: #d1fae5;
+  border-color: #10b981;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.16);
+}
+
+.btn-sj-print.compact,
+.btn-sj-download.compact {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+
+.btn-sj-print.full-width,
+.btn-sj-download.full-width {
+  width: 100%;
+  padding: 8px 12px;
+}
+
+.sj-chevron {
+  display: inline-block;
+  font-size: 0.7rem;
+  transition: transform 0.18s ease;
+}
+
+.btn-sj-download.open .sj-chevron {
+  transform: rotate(180deg);
+}
+
+.sj-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 176px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  padding: 5px;
+  z-index: 80;
+  animation: sjDropdownIn 0.15s ease-out;
+}
+
+.sj-dropdown-wrap.full-width .sj-dropdown-menu {
+  left: 0;
+  right: 0;
+  min-width: 0;
+}
+
+@keyframes sjDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sj-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sj-dropdown-item:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.sj-dropdown-item.excel:hover {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.sj-dropdown-item.pdf:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.sj-dropdown-badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.3px;
+}
+
+.sj-dropdown-badge.pdf {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.sj-dropdown-badge.excel {
+  background: #d1fae5;
+  color: #047857;
+}

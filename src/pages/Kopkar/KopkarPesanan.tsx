@@ -12,6 +12,7 @@ import { buildAcademicYearOptions, resolveAcademicYear } from '../../utils/acade
 import SuratJalanPrint from './SuratJalanPrint';
 import { generateSuratJalanExcel } from '../../utils/excelGenerator';
 import { generateSuratJalanPdf } from '../../utils/suratJalanPdf';
+import { checkPrintBridge, type PrintBridgeStatus } from '../../utils/printBridge';
 import { resolveItemUnit } from '../../utils/formatUnit';
 import { getWibDateString, getWibTimeString } from '../../utils/dateWib';
 import { findMatchingOrderLine } from '../../utils/orderItemMatch';
@@ -216,7 +217,10 @@ const KopkarPesanan = () => {
 
   // Print Order state & Download menu state
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
+  const [sjBusyOrderId, setSjBusyOrderId] = useState<string | null>(null);
   const [openDownloadMenuId, setOpenDownloadMenuId] = useState<string | null>(null);
+  const [bridgeStatus, setBridgeStatus] = useState<PrintBridgeStatus>({ online: false });
+  const [printToast, setPrintToast] = useState<string>('');
 
   // Cancellation action menu, reject-cancel modal, and detail state
   const [openCancelMenuId, setOpenCancelMenuId] = useState<string | null>(null);
@@ -224,14 +228,107 @@ const KopkarPesanan = () => {
   const [rejectingCancelOrder, setRejectingCancelOrder] = useState<Order | null>(null);
   const [cancelRejectReason, setCancelRejectReason] = useState<string>('');
 
+  const refreshBridgeStatus = useCallback(async () => {
+    const status = await checkPrintBridge();
+    setBridgeStatus(status);
+  }, []);
+
+  useEffect(() => {
+    refreshBridgeStatus();
+  }, [refreshBridgeStatus]);
+
+  useEffect(() => {
+    if (!openDownloadMenuId) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest('.sj-dropdown-wrap')) {
+        setOpenDownloadMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [openDownloadMenuId]);
+
   const handlePrintSuratJalan = useCallback(async (order: Order) => {
+    setSjBusyOrderId(order.id);
     try {
-      await generateSuratJalanPdf(order, 'print');
+      const res = await generateSuratJalanPdf(order, 'print');
+      if (res.mode === 'bridge') {
+        setPrintToast(`✅ Surat Jalan ${order.id} langsung dikirim ke ${res.printerName || 'EPSON LX-310 ESC/P'}`);
+        setTimeout(() => setPrintToast(''), 4500);
+      }
     } catch (err: any) {
       console.error('Gagal generate PDF Surat Jalan:', err);
       setPrintingOrder(order);
+    } finally {
+      setSjBusyOrderId(null);
     }
   }, []);
+
+  const handleDownloadSuratJalanPdf = useCallback(async (order: Order) => {
+    setOpenDownloadMenuId(null);
+    setSjBusyOrderId(order.id);
+    try {
+      await generateSuratJalanPdf(order, 'download');
+    } catch (err: any) {
+      console.error('Gagal download PDF Surat Jalan:', err);
+      alert('Gagal membuat PDF Surat Jalan: ' + (err?.message || 'Error'));
+    } finally {
+      setSjBusyOrderId(null);
+    }
+  }, []);
+
+  const renderDownloadDropdown = (
+    order: Order,
+    menuKey: string,
+    opts?: { compact?: boolean; fullWidth?: boolean }
+  ) => {
+    const isOpen = openDownloadMenuId === menuKey;
+    const btnClasses = [
+      'btn-sj-download',
+      isOpen ? 'open' : '',
+      opts?.compact ? 'compact' : '',
+      opts?.fullWidth ? 'full-width' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return (
+      <div className={`sj-dropdown-wrap${opts?.fullWidth ? ' full-width' : ''}`}>
+        <button
+          type="button"
+          className={btnClasses}
+          onClick={() => setOpenDownloadMenuId(isOpen ? null : menuKey)}
+        >
+          <span>📥 Download</span>
+          <span className="sj-chevron">▾</span>
+        </button>
+        {isOpen && (
+          <div className="sj-dropdown-menu">
+            <button
+              type="button"
+              className="sj-dropdown-item pdf"
+              onClick={() => handleDownloadSuratJalanPdf(order)}
+            >
+              <span>📄 Download PDF</span>
+              <span className="sj-dropdown-badge pdf">PDF</span>
+            </button>
+            <button
+              type="button"
+              className="sj-dropdown-item excel"
+              onClick={() => {
+                setOpenDownloadMenuId(null);
+                generateSuratJalanExcel(order);
+              }}
+            >
+              <span>📊 Download Excel</span>
+              <span className="sj-dropdown-badge excel">XLSX</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (printingOrder) {
@@ -618,41 +715,98 @@ const KopkarPesanan = () => {
     <div className="kopkar-dashboard">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
         <h2 style={{ margin: 0 }}>Pengelolaan Pesanan</h2>
-        <button
-          type="button"
-          onClick={handleToggleNotif}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '0.85rem',
-            fontWeight: 700,
-            padding: '7px 14px',
-            cursor: 'pointer',
-            borderRadius: '8px',
-            border: isNotifEnabled ? '1px solid #10b981' : '1px solid #cbd5e1',
-            background: isNotifEnabled ? '#ecfdf5' : '#f8fafc',
-            color: isNotifEnabled ? '#065f46' : '#64748b',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-            transition: 'all 0.2s ease',
-          }}
-          title={isNotifEnabled ? 'Notifikasi Suara: AKTIF (Klik untuk mematikan)' : 'Notifikasi Suara: NONAKTIF (Klik untuk mengaktifkan)'}
-        >
-          <span style={{ fontSize: '1.05rem' }}>{isNotifEnabled ? '🔔' : '🔕'}</span>
-          <span>Notifikasi Suara: <strong>{isNotifEnabled ? 'ON' : 'OFF'}</strong></span>
-          <span
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={refreshBridgeStatus}
             style={{
-              display: 'inline-block',
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: isNotifEnabled ? '#10b981' : '#94a3b8',
-              marginLeft: '2px',
-              boxShadow: isNotifEnabled ? '0 0 6px #10b981' : 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              padding: '7px 12px',
+              cursor: 'pointer',
+              borderRadius: '8px',
+              border: bridgeStatus.online && bridgeStatus.sumatraFound ? '1px solid #10b981' : '1px solid #cbd5e1',
+              background: bridgeStatus.online && bridgeStatus.sumatraFound ? '#ecfdf5' : '#f8fafc',
+              color: bridgeStatus.online && bridgeStatus.sumatraFound ? '#065f46' : '#475569',
             }}
-          />
-        </button>
+            title={
+              bridgeStatus.online && bridgeStatus.sumatraFound
+                ? `Print Bridge SumatraPDF aktif (${bridgeStatus.printerName || 'EPSON LX-310 ESC/P'}). Klik untuk cek ulang.`
+                : 'Print Bridge tidak aktif di PC ini (akan cetak via PDF browser). Klik untuk cek ulang jika baru menyalakan start-print-bridge.bat.'
+            }
+          >
+            <span
+              style={{
+                display: 'inline-block',
+                width: '8px',
+                height: '8px',
+                borderRadius: '50%',
+                backgroundColor: bridgeStatus.online && bridgeStatus.sumatraFound ? '#10b981' : '#94a3b8',
+              }}
+            />
+            <span>
+              {bridgeStatus.online && bridgeStatus.sumatraFound
+                ? `Bridge Siap: ${bridgeStatus.printerName || 'LX-310'}`
+                : 'Mode PDF Browser'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleNotif}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '0.85rem',
+              fontWeight: 700,
+              padding: '7px 14px',
+              cursor: 'pointer',
+              borderRadius: '8px',
+              border: isNotifEnabled ? '1px solid #10b981' : '1px solid #cbd5e1',
+              background: isNotifEnabled ? '#ecfdf5' : '#f8fafc',
+              color: isNotifEnabled ? '#065f46' : '#64748b',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+              transition: 'all 0.2s ease',
+            }}
+            title={isNotifEnabled ? 'Notifikasi Suara: AKTIF (Klik untuk mematikan)' : 'Notifikasi Suara: NONAKTIF (Klik untuk mengaktifkan)'}
+          >
+            <span style={{ fontSize: '1.05rem' }}>{isNotifEnabled ? '🔔' : '🔕'}</span>
+            <span>Notifikasi Suara: <strong>{isNotifEnabled ? 'ON' : 'OFF'}</strong></span>
+            <span
+              style={{
+                display: 'inline-block',
+                width: '8px',
+                height: '8px',
+                borderRadius: '50%',
+                backgroundColor: isNotifEnabled ? '#10b981' : '#94a3b8',
+                marginLeft: '2px',
+                boxShadow: isNotifEnabled ? '0 0 6px #10b981' : 'none',
+              }}
+            />
+          </button>
+        </div>
       </div>
+
+      {printToast && (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: '#ecfdf5',
+            border: '1px solid #6ee7b7',
+            color: '#065f46',
+            fontSize: '0.86rem',
+            fontWeight: 600,
+          }}
+        >
+          {printToast}
+        </div>
+      )}
 
 
       {/* Operational Highlights */}
@@ -946,46 +1100,14 @@ const KopkarPesanan = () => {
                                   📄 Buat Surat Jalan
                                 </button>
                                 <button
-                                  className="btn-secondary"
-                                  style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                                  type="button"
+                                  className="btn-sj-print"
+                                  disabled={sjBusyOrderId === order.id}
                                   onClick={() => handlePrintSuratJalan(order)}
                                 >
-                                  🖨️ Print
+                                  {sjBusyOrderId === order.id ? '⏳ Menyiapkan PDF...' : '🖨️ Print'}
                                 </button>
-                                <div style={{ position: 'relative', display: 'inline-block' }}>
-                                  <button
-                                    type="button"
-                                    className="btn-secondary"
-                                    style={{ padding: '6px 12px', fontSize: '0.82rem', borderColor: '#10b981', color: '#059669', backgroundColor: '#ecfdf5' }}
-                                    onClick={() => setOpenDownloadMenuId(openDownloadMenuId === `d-${order.id}` ? null : `d-${order.id}`)}
-                                  >
-                                    📥 Download ▾
-                                  </button>
-                                  {openDownloadMenuId === `d-${order.id}` && (
-                                    <div className="action-menu-dropdown" style={{ right: 0, minWidth: '150px', zIndex: 50 }}>
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenDownloadMenuId(null);
-                                          generateSuratJalanPdf(order, 'download');
-                                        }}
-                                      >
-                                        📄 Download PDF
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenDownloadMenuId(null);
-                                          generateSuratJalanExcel(order);
-                                        }}
-                                      >
-                                        📊 Download Excel
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
+                                {renderDownloadDropdown(order, `d-${order.id}`)}
                                 <button className="btn-cancel-approved" onClick={() => handleOpenKopkarCancelModal(order)}>
                                   ⚠️ Batalkan
                                 </button>
@@ -994,46 +1116,14 @@ const KopkarPesanan = () => {
                       {order.status === 'approved' && order.shippingInfo && (
                               <div className="action-buttons-wrap">
                                 <button
-                                  className="btn-secondary"
-                                  style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                                  type="button"
+                                  className="btn-sj-print"
+                                  disabled={sjBusyOrderId === order.id}
                                   onClick={() => handlePrintSuratJalan(order)}
                                 >
-                                  🖨️ Print Surat Jalan
+                                  {sjBusyOrderId === order.id ? '⏳ Menyiapkan PDF...' : '🖨️ Print Surat Jalan'}
                                 </button>
-                                <div style={{ position: 'relative', display: 'inline-block' }}>
-                                  <button
-                                    type="button"
-                                    className="btn-secondary"
-                                    style={{ padding: '6px 12px', fontSize: '0.82rem', borderColor: '#10b981', color: '#059669', backgroundColor: '#ecfdf5' }}
-                                    onClick={() => setOpenDownloadMenuId(openDownloadMenuId === `d-${order.id}` ? null : `d-${order.id}`)}
-                                  >
-                                    📥 Download ▾
-                                  </button>
-                                  {openDownloadMenuId === `d-${order.id}` && (
-                                    <div className="action-menu-dropdown" style={{ right: 0, minWidth: '150px', zIndex: 50 }}>
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenDownloadMenuId(null);
-                                          generateSuratJalanPdf(order, 'download');
-                                        }}
-                                      >
-                                        📄 Download PDF
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="dropdown-item"
-                                        onClick={() => {
-                                          setOpenDownloadMenuId(null);
-                                          generateSuratJalanExcel(order);
-                                        }}
-                                      >
-                                        📊 Download Excel
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
+                                {renderDownloadDropdown(order, `d-${order.id}`)}
                                 <button className="btn-ship" onClick={async () => {
                                   if(window.confirm('Kurir sudah berangkat? Konfirmasi kirim barang dan potong stok?')) {
                                     try {
@@ -1082,46 +1172,14 @@ const KopkarPesanan = () => {
 
                                 <div className="action-buttons-wrap" style={{ marginTop: '8px', gap: '6px' }}>
                                   <button
-                                    className="btn-secondary"
-                                    style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                                    type="button"
+                                    className="btn-sj-print compact"
+                                    disabled={sjBusyOrderId === order.id}
                                     onClick={() => handlePrintSuratJalan(order)}
                                   >
-                                    🖨️ Print
+                                    {sjBusyOrderId === order.id ? '⏳ PDF...' : '🖨️ Print'}
                                   </button>
-                                  <div style={{ position: 'relative', display: 'inline-block' }}>
-                                    <button
-                                      type="button"
-                                      className="btn-secondary"
-                                      style={{ padding: '4px 8px', fontSize: '0.75rem', borderColor: '#10b981', color: '#059669', backgroundColor: '#ecfdf5' }}
-                                      onClick={() => setOpenDownloadMenuId(openDownloadMenuId === `ds-${order.id}` ? null : `ds-${order.id}`)}
-                                    >
-                                      📥 Download ▾
-                                    </button>
-                                    {openDownloadMenuId === `ds-${order.id}` && (
-                                      <div className="action-menu-dropdown" style={{ right: 0, minWidth: '150px', zIndex: 50 }}>
-                                        <button
-                                          type="button"
-                                          className="dropdown-item"
-                                          onClick={() => {
-                                            setOpenDownloadMenuId(null);
-                                            generateSuratJalanPdf(order, 'download');
-                                          }}
-                                        >
-                                          📄 Download PDF
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="dropdown-item"
-                                          onClick={() => {
-                                            setOpenDownloadMenuId(null);
-                                            generateSuratJalanExcel(order);
-                                          }}
-                                        >
-                                          📊 Download Excel
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
+                                  {renderDownloadDropdown(order, `ds-${order.id}`, { compact: true })}
                                   <button className="btn-secondary" style={{ padding: '4px 8px', fontSize: '0.75rem', color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => handleCancelShipment(order)}>
                                     Batal Kirim (Revert)
                                   </button>
@@ -1219,43 +1277,15 @@ const KopkarPesanan = () => {
                             📄 Buat Surat Jalan
                           </button>
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                            <button className="btn-secondary full-width-touch" onClick={() => handlePrintSuratJalan(order)}>
-                              🖨️ Print
+                            <button
+                              type="button"
+                              className="btn-sj-print full-width"
+                              disabled={sjBusyOrderId === order.id}
+                              onClick={() => handlePrintSuratJalan(order)}
+                            >
+                              {sjBusyOrderId === order.id ? '⏳ PDF...' : '🖨️ Print'}
                             </button>
-                            <div style={{ position: 'relative' }}>
-                              <button
-                                type="button"
-                                className="btn-secondary full-width-touch"
-                                style={{ borderColor: '#10b981', color: '#059669', backgroundColor: '#ecfdf5', width: '100%' }}
-                                onClick={() => setOpenDownloadMenuId(openDownloadMenuId === `m-${order.id}` ? null : `m-${order.id}`)}
-                              >
-                                📥 Download ▾
-                              </button>
-                              {openDownloadMenuId === `m-${order.id}` && (
-                                <div className="action-menu-dropdown" style={{ right: 0, left: 0, zIndex: 50 }}>
-                                  <button
-                                    type="button"
-                                    className="dropdown-item"
-                                    onClick={() => {
-                                      setOpenDownloadMenuId(null);
-                                      generateSuratJalanPdf(order, 'download');
-                                    }}
-                                  >
-                                    📄 Download PDF
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="dropdown-item"
-                                    onClick={() => {
-                                      setOpenDownloadMenuId(null);
-                                      generateSuratJalanExcel(order);
-                                    }}
-                                  >
-                                    📊 Download Excel
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            {renderDownloadDropdown(order, `m-${order.id}`, { fullWidth: true })}
                           </div>
                           <button className="btn-cancel-approved full-width-touch" onClick={() => handleOpenKopkarCancelModal(order)}>
                             ⚠️ Batalkan
@@ -1265,43 +1295,15 @@ const KopkarPesanan = () => {
                       {order.status === 'approved' && order.shippingInfo && (
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                            <button className="btn-secondary full-width-touch" onClick={() => handlePrintSuratJalan(order)}>
-                              🖨️ Print Surat Jalan
+                            <button
+                              type="button"
+                              className="btn-sj-print full-width"
+                              disabled={sjBusyOrderId === order.id}
+                              onClick={() => handlePrintSuratJalan(order)}
+                            >
+                              {sjBusyOrderId === order.id ? '⏳ PDF...' : '🖨️ Print Surat Jalan'}
                             </button>
-                            <div style={{ position: 'relative' }}>
-                              <button
-                                type="button"
-                                className="btn-secondary full-width-touch"
-                                style={{ borderColor: '#10b981', color: '#059669', backgroundColor: '#ecfdf5', width: '100%' }}
-                                onClick={() => setOpenDownloadMenuId(openDownloadMenuId === `m-${order.id}` ? null : `m-${order.id}`)}
-                              >
-                                📥 Download ▾
-                              </button>
-                              {openDownloadMenuId === `m-${order.id}` && (
-                                <div className="action-menu-dropdown" style={{ right: 0, left: 0, zIndex: 50 }}>
-                                  <button
-                                    type="button"
-                                    className="dropdown-item"
-                                    onClick={() => {
-                                      setOpenDownloadMenuId(null);
-                                      generateSuratJalanPdf(order, 'download');
-                                    }}
-                                  >
-                                    📄 Download PDF
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="dropdown-item"
-                                    onClick={() => {
-                                      setOpenDownloadMenuId(null);
-                                      generateSuratJalanExcel(order);
-                                    }}
-                                  >
-                                    📊 Download Excel
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            {renderDownloadDropdown(order, `m-${order.id}`, { fullWidth: true })}
                           </div>
                           <button className="btn-ship full-width-touch" onClick={async () => {
                             if(window.confirm('Kurir sudah berangkat? Konfirmasi kirim barang dan potong stok?')) {
@@ -1330,7 +1332,7 @@ const KopkarPesanan = () => {
                           )}
 
                           {order.receiveInfo?.isPartial && (
-                            <div style={{ padding: '10px', backgroundColor: '#fff2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '0.8rem' }}>
+                            <div style={{ padding: '10px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '0.8rem' }}>
                               <div style={{ fontWeight: 700, marginBottom: '4px' }}>⚠️ DITERIMA SEBAGIAN OLEH SEKOLAH</div>
                               <ul style={{ margin: '4px 0 6px 16px', padding: 0 }}>
                                 {order.receiveInfo.receivedItems?.filter((r: any) => r.missingQty && r.missingQty > 0).map((r: any, idx: number) => (
@@ -1347,43 +1349,15 @@ const KopkarPesanan = () => {
                           )}
 
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                            <button className="btn-secondary full-width-touch" onClick={() => handlePrintSuratJalan(order)}>
-                              🖨️ Print
+                            <button
+                              type="button"
+                              className="btn-sj-print full-width"
+                              disabled={sjBusyOrderId === order.id}
+                              onClick={() => handlePrintSuratJalan(order)}
+                            >
+                              {sjBusyOrderId === order.id ? '⏳ PDF...' : '🖨️ Print'}
                             </button>
-                            <div style={{ position: 'relative' }}>
-                              <button
-                                type="button"
-                                className="btn-secondary full-width-touch"
-                                style={{ borderColor: '#10b981', color: '#059669', backgroundColor: '#ecfdf5', width: '100%' }}
-                                onClick={() => setOpenDownloadMenuId(openDownloadMenuId === `ms-${order.id}` ? null : `ms-${order.id}`)}
-                              >
-                                📥 Download ▾
-                              </button>
-                              {openDownloadMenuId === `ms-${order.id}` && (
-                                <div className="action-menu-dropdown" style={{ right: 0, left: 0, zIndex: 50 }}>
-                                  <button
-                                    type="button"
-                                    className="dropdown-item"
-                                    onClick={() => {
-                                      setOpenDownloadMenuId(null);
-                                      generateSuratJalanPdf(order, 'download');
-                                    }}
-                                  >
-                                    📄 Download PDF
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="dropdown-item"
-                                    onClick={() => {
-                                      setOpenDownloadMenuId(null);
-                                      generateSuratJalanExcel(order);
-                                    }}
-                                  >
-                                    📊 Download Excel
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            {renderDownloadDropdown(order, `ms-${order.id}`, { fullWidth: true })}
                           </div>
 
                           <button className="btn-secondary full-width-touch" style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => handleCancelShipment(order)}>
