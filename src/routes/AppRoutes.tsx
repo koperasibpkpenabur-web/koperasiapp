@@ -49,6 +49,7 @@ const SchoolRekap = lazyWithRetry(() => import('../pages/School/SchoolRekap'));
 const PengurusDashboard = lazyWithRetry(() => import('../pages/Pengurus/PengurusDashboard'));
 const GuruOtsPemesanan = lazyWithRetry(() => import('../pages/GuruOts/GuruOtsPemesanan'));
 const SchoolKanvasOrders = lazyWithRetry(() => import('../pages/School/SchoolKanvasOrders'));
+const KoordinatorWorkspace = lazyWithRetry(() => import('../pages/Koordinator/KoordinatorWorkspace'));
 const TerimaBarangPage = lazyWithRetry(() => import('../pages/Public/TerimaBarangPage'));
 
 const PageLoader = () => (
@@ -205,6 +206,33 @@ const AppRoutes = () => {
           <Route path="school/rekap" element={
             <ProtectedRoute allowedRoles={['admin', 'sekolah', 'guru_ots']}>
               <SchoolRekap />
+            </ProtectedRoute>
+          } />
+
+          {/* Koordinator Jenjang Routes */}
+          <Route path="koordinator" element={
+            <ProtectedRoute allowedRoles={['koordinator_jenjang', 'admin']}>
+              <KoordinatorWorkspace section="dashboard" />
+            </ProtectedRoute>
+          } />
+          <Route path="koordinator/rekonsiliasi" element={
+            <ProtectedRoute allowedRoles={['koordinator_jenjang', 'admin']}>
+              <KoordinatorWorkspace section="rekonsiliasi" />
+            </ProtectedRoute>
+          } />
+          <Route path="koordinator/mutasi" element={
+            <ProtectedRoute allowedRoles={['koordinator_jenjang', 'admin']}>
+              <KoordinatorWorkspace section="mutasi" />
+            </ProtectedRoute>
+          } />
+          <Route path="koordinator/stok" element={
+            <ProtectedRoute allowedRoles={['koordinator_jenjang', 'admin']}>
+              <KoordinatorWorkspace section="stok" />
+            </ProtectedRoute>
+          } />
+          <Route path="koordinator/audit-kanvas" element={
+            <ProtectedRoute allowedRoles={['koordinator_jenjang', 'admin']}>
+              <KoordinatorWorkspace section="audit" />
             </ProtectedRoute>
           } />
 

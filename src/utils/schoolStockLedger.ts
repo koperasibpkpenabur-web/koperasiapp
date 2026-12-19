@@ -64,8 +64,13 @@ export interface RawParentOrderForLedger {
   status: string;
   student_name?: string;
   student_class?: string;
+  parent_name?: string;
   total_amount?: number;
+  invoice_number?: string;
   handover_mode?: string;
+  handover_recipient_name?: string;
+  handover_recipient_relation?: string;
+  handover_override_reason?: string;
   needs_audit?: boolean;
   completed_at?: string;
   completed_by?: string;
@@ -219,11 +224,11 @@ export async function fetchSchoolStockSnapshot(academicYearFilter: string): Prom
     .select('id, name, school_name, school_level, role')
     .eq('role', 'sekolah');
 
-  // 2. Ambil orders + order_items (barang dari Koperasi ke Sekolah)
+  // 2. Ambil orders + order_items (barang dari Koperasi ke Sekolah, termasuk kolom verifikasi Koordinator)
   const ordersPromise = supabase
     .from('orders')
     .select(
-      'id, school_user_id, school_name, school_level, academic_year, status, receive_info, shipping_info, created_at, order_items(product_id, code, name, type, size, quantity, price_kopkar, fee_school, price_student)'
+      'id, school_user_id, school_name, school_level, academic_year, status, receive_info, shipping_info, coordinator_verified_at, coordinator_verified_by, coordinator_notes, created_at, order_items(product_id, code, name, type, size, quantity, price_kopkar, fee_school, price_student)'
     )
     .in('status', ['approved', 'shipped', 'received'])
     .order('created_at', { ascending: false });
@@ -231,7 +236,7 @@ export async function fetchSchoolStockSnapshot(academicYearFilter: string): Prom
   // 3. Ambil parent_orders (tanpa pickup_pin) + parent_order_items
   const parentOrdersPromise = supabase
     .from('parent_orders')
-    .select('id, school_name, school_level, academic_year, status, student_name, student_class, total_amount, handover_mode, needs_audit, completed_at, completed_by, created_at')
+    .select('id, school_name, school_level, academic_year, status, student_name, student_class, parent_name, total_amount, invoice_number, handover_mode, handover_recipient_name, handover_recipient_relation, handover_override_reason, needs_audit, completed_at, completed_by, created_at')
     .order('created_at', { ascending: false });
 
   // 4. Ambil school_stock_mutations
@@ -254,12 +259,25 @@ export async function fetchSchoolStockSnapshot(academicYearFilter: string): Prom
     returnsPromise,
   ]);
 
+  // Fallback aman jika kolom coordinator_* belum dimigrasi di orders
+  let ordersRaw: any[] = ordersRes.data || [];
+  if (ordersRes.error) {
+    const fbOrd = await supabase
+      .from('orders')
+      .select(
+        'id, school_user_id, school_name, school_level, academic_year, status, receive_info, shipping_info, created_at, order_items(product_id, code, name, type, size, quantity, price_kopkar, fee_school, price_student)'
+      )
+      .in('status', ['approved', 'shipped', 'received'])
+      .order('created_at', { ascending: false });
+    ordersRaw = fbOrd.data || [];
+  }
+
   // Fallback jika kolom handover_mode / needs_audit belum dimigrasi di parent_orders
   let parentOrdersRaw: any[] = parentOrdersRes.data || [];
   if (parentOrdersRes.error) {
     const fb = await supabase
       .from('parent_orders')
-      .select('id, school_name, school_level, academic_year, status, student_name, student_class, total_amount, completed_at, completed_by, created_at')
+      .select('id, school_name, school_level, academic_year, status, student_name, student_class, parent_name, total_amount, completed_at, completed_by, created_at')
       .order('created_at', { ascending: false });
     parentOrdersRaw = fb.data || [];
   }
@@ -304,7 +322,7 @@ export async function fetchSchoolStockSnapshot(academicYearFilter: string): Prom
     return resolveAcademicYear(yr) === academicYearFilter;
   };
 
-  const orders: RawOrderForLedger[] = ((ordersRes.data as any[]) || []).filter((o) =>
+  const orders: RawOrderForLedger[] = ordersRaw.filter((o) =>
     matchYear(o.academic_year)
   );
 

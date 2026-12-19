@@ -21,6 +21,7 @@ const Topbar = () => {
       sekolah: 'Sekolah',
       pengurus: 'Pengurus',
       guru_ots: 'Guru OTS',
+      koordinator_jenjang: 'Koordinator Jenjang',
     };
     return labels[role] || role;
   };
@@ -36,6 +37,8 @@ const Topbar = () => {
         return '/school';
       case 'pengurus':
         return '/pengurus';
+      case 'koordinator_jenjang':
+        return '/koordinator';
       default:
         return '/';
     }

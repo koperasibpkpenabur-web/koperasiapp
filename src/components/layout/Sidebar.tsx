@@ -296,6 +296,63 @@ const Sidebar = () => {
               )}
             </>
           )}
+
+          {/* Koordinator Jenjang menu items */}
+          {user.role === 'koordinator_jenjang' && (
+            <>
+              <li>
+                <NavLink
+                  to="/koordinator"
+                  end
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                  onClick={closeMobileNav}
+                >
+                  <span className="nav-icon">🏠</span>
+                  <span className="nav-text">Dashboard Jenjang</span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
+                  to="/koordinator/rekonsiliasi"
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                  onClick={closeMobileNav}
+                >
+                  <span className="nav-icon">📦</span>
+                  <span className="nav-text">Rekonsiliasi Kirim</span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
+                  to="/koordinator/mutasi"
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                  onClick={closeMobileNav}
+                >
+                  <span className="nav-icon">🔄</span>
+                  <span className="nav-text">Persetujuan Mutasi</span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
+                  to="/koordinator/stok"
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                  onClick={closeMobileNav}
+                >
+                  <span className="nav-icon">🏬</span>
+                  <span className="nav-text">Stok &amp; Retur Akhir</span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
+                  to="/koordinator/audit-kanvas"
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                  onClick={closeMobileNav}
+                >
+                  <span className="nav-icon">🎒</span>
+                  <span className="nav-text">Audit Kanvas</span>
+                </NavLink>
+              </li>
+            </>
+          )}
         </ul>
       </nav>
 

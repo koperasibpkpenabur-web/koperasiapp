@@ -118,6 +118,9 @@ const KopkarPesanan = () => {
       createdAt: row.created_at,
       processedAt: row.processed_at,
       processedBy: row.processed_by,
+      coordinatorVerifiedAt: row.coordinator_verified_at,
+      coordinatorVerifiedBy: row.coordinator_verified_by,
+      coordinatorNotes: row.coordinator_notes,
     })));
 
     if (!silent) setLoadingOrders(false);
@@ -1160,6 +1163,16 @@ const KopkarPesanan = () => {
                                       ))}
                                     </ul>
                                     <div style={{ marginTop: '4px', fontStyle: 'italic', fontSize: '0.75rem' }}>Harap follow-up sisa barang.</div>
+                                    {order.coordinatorVerifiedAt && (
+                                      <div style={{ marginTop: '6px', padding: '5px 7px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '4px', color: '#065f46', fontSize: '0.73rem', fontWeight: 700 }}>
+                                        ✅ Diverifikasi {order.coordinatorVerifiedBy || 'Koordinator Jenjang'}
+                                        {order.coordinatorNotes && (
+                                          <div style={{ fontWeight: 'normal', fontStyle: 'italic', marginTop: '2px' }}>
+                                            "{order.coordinatorNotes}"
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
                                     <button 
                                       className="btn-ship" 
                                       style={{ marginTop: '8px', width: '100%', fontSize: '0.75rem', padding: '6px' }}

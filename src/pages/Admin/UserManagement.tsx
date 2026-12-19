@@ -149,18 +149,26 @@ const UserManagement = () => {
     }
 
     const isSchoolOrOts = formRole === 'sekolah' || formRole === 'guru_ots';
+    const isCoordinator = formRole === 'koordinator_jenjang';
     if (formRole === 'sekolah' && !formSchoolName.trim()) {
       setFormError('Nama sekolah wajib diisi untuk role Sekolah');
       return;
     }
+
+    const resolvedSchoolName = isSchoolOrOts
+      ? (formSchoolName.trim() || 'On The Spot Koperasi')
+      : isCoordinator
+        ? (formSchoolName.trim() || `Koordinator Jenjang ${formSchoolLevel}`)
+        : undefined;
+    const resolvedSchoolLevel = (isSchoolOrOts || isCoordinator) ? formSchoolLevel : undefined;
 
     if (editMode && editTargetId) {
       const updates = {
         name: formName.trim(),
         username: formUsername.trim(),
         role: formRole,
-        schoolName: isSchoolOrOts ? (formSchoolName.trim() || 'On The Spot Koperasi') : undefined,
-        schoolLevel: isSchoolOrOts ? formSchoolLevel : undefined,
+        schoolName: resolvedSchoolName,
+        schoolLevel: resolvedSchoolLevel,
       };
       
       const result = await updateUser(editTargetId, updates);
@@ -176,8 +184,8 @@ const UserManagement = () => {
         username: formUsername.trim(),
         password: formPassword,
         role: formRole,
-        schoolName: isSchoolOrOts ? (formSchoolName.trim() || 'On The Spot Koperasi') : undefined,
-        schoolLevel: isSchoolOrOts ? formSchoolLevel : undefined,
+        schoolName: resolvedSchoolName,
+        schoolLevel: resolvedSchoolLevel,
       });
 
       if (result.success) {
@@ -318,9 +326,10 @@ const UserManagement = () => {
             <option value="kopkar">Karyawan Kopkar</option>
             <option value="sekolah">Sekolah</option>
             <option value="guru_ots">Guru on the Spot</option>
+            <option value="koordinator_jenjang">Koordinator Jenjang</option>
           </select>
 
-          {filterRole === 'sekolah' && (
+          {(filterRole === 'sekolah' || filterRole === 'koordinator_jenjang') && (
             <select
               className="filter-select"
               value={filterLevel}
@@ -331,6 +340,7 @@ const UserManagement = () => {
               <option value="SD">Jenjang SD</option>
               <option value="SMP">Jenjang SMP</option>
               <option value="SMA">Jenjang SMA</option>
+              <option value="SPK">Jenjang SPK (Gabungan Semua SPK)</option>
               <option value="SPK-SD">Jenjang SPK (Primary)</option>
               <option value="SPK-SMP">Jenjang SPK (Lower Sec)</option>
               <option value="SPK-SMA">Jenjang SPK (Upper Sec)</option>
@@ -546,15 +556,54 @@ const UserManagement = () => {
                 <select
                   id="role"
                   value={formRole}
-                  onChange={(e) => setFormRole(e.target.value as UserRole)}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as UserRole;
+                    setFormRole(nextRole);
+                    if (nextRole === 'koordinator_jenjang' && !['TK', 'SD', 'SMP', 'SMA', 'SPK'].includes(formSchoolLevel)) {
+                      setFormSchoolLevel('SMP');
+                    }
+                  }}
                 >
                   <option value="sekolah">Sekolah (PIC Pemesanan)</option>
+                  <option value="koordinator_jenjang">Koordinator Jenjang (TK / SD / SMP / SMA / SPK)</option>
                   <option value="guru_ots">Guru on the Spot (Langsung di Koperasi)</option>
                   <option value="kopkar">Karyawan Koperasi</option>
                   <option value="pengurus">Pengurus Koperasi</option>
                   <option value="admin">Administrator</option>
                 </select>
               </div>
+
+              {formRole === 'koordinator_jenjang' && (
+                <>
+                  <div className="form-group">
+                    <label htmlFor="coordLevel">Jenjang Binaan Koordinator *</label>
+                    <select
+                      id="coordLevel"
+                      value={formSchoolLevel}
+                      onChange={(e) => setFormSchoolLevel(e.target.value as SchoolLevel)}
+                    >
+                      <option value="TK">Jenjang TK (Semua TKK)</option>
+                      <option value="SD">Jenjang SD (Semua SDK)</option>
+                      <option value="SMP">Jenjang SMP (Semua SMPK)</option>
+                      <option value="SMA">Jenjang SMA (Semua SMAK)</option>
+                      <option value="SPK">Jenjang SPK (Gabungan Semua Sekolah SPK)</option>
+                    </select>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '4px' }}>
+                      Koordinator otomatis memantau seluruh unit sekolah, rekonsiliasi selisih, mutasi antar sekolah, stok akhir, dan audit Kanvas pada jenjang ini.
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="coordUnitName">Label Unit / Keterangan (Opsional)</label>
+                    <input
+                      id="coordUnitName"
+                      type="text"
+                      placeholder={`Contoh: Koordinator Jenjang ${formSchoolLevel}`}
+                      value={formSchoolName}
+                      onChange={(e) => setFormSchoolName(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
 
               {(formRole === 'sekolah' || formRole === 'guru_ots') && (
                 <>

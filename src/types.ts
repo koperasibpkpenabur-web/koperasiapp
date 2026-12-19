@@ -160,6 +160,11 @@ export interface Order {
 
   // Cancellation info
   cancellationInfo?: CancellationInfo;
+
+  // Verifikasi Koordinator Jenjang (Opsi A - Rekonsiliasi selisih kirim vs terima)
+  coordinatorVerifiedAt?: string;
+  coordinatorVerifiedBy?: string;
+  coordinatorNotes?: string;
 }
 
 // --- Retur Barang System ---
