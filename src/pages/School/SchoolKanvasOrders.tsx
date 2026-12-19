@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { isSchoolMatch, cleanSchoolName } from '../../utils/schoolMatcher';
+import SignaturePadSvg from '../../components/SignaturePadSvg';
 import * as XLSX from 'xlsx';
 import './schoolKanvasOrders.css';
 
@@ -14,6 +15,15 @@ export interface ParentOrderItem {
   quantity: number;
   price_student: number;
   subtotal: number;
+}
+
+export interface ParentOrderSignature {
+  parent_order_id: string;
+  signature_svg: string;
+  signer_name?: string;
+  signer_relation?: string;
+  signed_at?: string;
+  signed_by_staff?: string;
 }
 
 export interface ParentOrder {
@@ -43,8 +53,23 @@ export interface ParentOrder {
   completed_by?: string;
   pickup_notes?: string;
   school_notes?: string;
+  invoice_number?: string;
+  invoice_printed_at?: string;
+  invoice_printed_by?: string;
+  handover_mode?: 'pin' | 'override' | string;
+  handover_recipient_name?: string;
+  handover_recipient_relation?: string;
+  handover_override_reason?: string;
+  needs_audit?: boolean;
   items?: ParentOrderItem[];
 }
+
+// Catatan Keamanan: Kolom pickup_pin SENGAJA TIDAK diambil ke browser Aksara agar staf TU tidak bisa mengintip PIN 4 digit orang tua.
+const PARENT_ORDERS_SAFE_COLUMNS =
+  'id, created_at, school_name, school_level, student_name, student_class, parent_name, parent_phone, parent_email, total_amount, payment_method, payment_status, payment_receipt_url, delivery_method, shipping_address, status, academic_year, verified_at, verified_by, ready_at, ready_by, completed_at, completed_by, pickup_notes, school_notes, invoice_number, invoice_printed_at, invoice_printed_by, handover_mode, handover_recipient_name, handover_recipient_relation, handover_override_reason, needs_audit';
+
+const PARENT_ORDERS_LEGACY_COLUMNS =
+  'id, created_at, school_name, school_level, student_name, student_class, parent_name, parent_phone, parent_email, total_amount, payment_method, payment_status, payment_receipt_url, delivery_method, shipping_address, status, academic_year, verified_at, verified_by, ready_at, ready_by, completed_at, completed_by, pickup_notes, school_notes';
 
 export default function SchoolKanvasOrders() {
   const { user } = useAuth();
@@ -61,16 +86,41 @@ export default function SchoolKanvasOrders() {
   const [checklistClassFilter, setChecklistClassFilter] = useState<string>('all');
   const [matrixSearchQuery, setMatrixSearchQuery] = useState<string>('');
 
+  // Modal Serah Terima Resmi Anti-Manipulasi (Wajib Invoice + PIN 4 Digit / Audit + E-Signature SVG)
+  const [handoverOrder, setHandoverOrder] = useState<ParentOrder | null>(null);
+  const [handoverMode, setHandoverMode] = useState<'pin' | 'override'>('pin');
+  const [pinInput, setPinInput] = useState<string>('');
+  const [recipientNameInput, setRecipientNameInput] = useState<string>('');
+  const [recipientRelationInput, setRecipientRelationInput] = useState<string>('Orang Tua / Wali');
+  const [overrideReasonInput, setOverrideReasonInput] = useState<string>('');
+  const [handoverSvg, setHandoverSvg] = useState<string | null>(null);
+  const [handoverError, setHandoverError] = useState<string>('');
+
+  // Lazy-Loaded Signature di Detail Pesanan (0 KB bandwidth sampai tombol diklik)
+  const [detailSignature, setDetailSignature] = useState<ParentOrderSignature | null>(null);
+  const [isLoadingDetailSig, setIsLoadingDetailSig] = useState<boolean>(false);
+  const [detailSigMessage, setDetailSigMessage] = useState<string>('');
+
   const userSchoolName = user?.schoolName || '';
 
-  // Fetch orders from Supabase parent_orders
+  // Fetch orders from Supabase parent_orders (TANPA mengambil kolom pickup_pin)
   const fetchOrders = useCallback(async () => {
     setIsLoading(true);
     try {
-      const { data: ordersData, error: ordersErr } = await supabase
+      let { data: ordersData, error: ordersErr } = await supabase
         .from('parent_orders')
-        .select('*')
+        .select(PARENT_ORDERS_SAFE_COLUMNS)
         .order('created_at', { ascending: false });
+
+      if (ordersErr) {
+        // Fallback aman jika migrasi kolom tahap 1 belum dijalankan di Supabase SQL Editor
+        const fallback = await supabase
+          .from('parent_orders')
+          .select(PARENT_ORDERS_LEGACY_COLUMNS)
+          .order('created_at', { ascending: false });
+        ordersData = fallback.data as any;
+        ordersErr = fallback.error;
+      }
 
       if (ordersErr) {
         console.error('Error fetching parent_orders:', ordersErr);
@@ -233,10 +283,246 @@ export default function SchoolKanvasOrders() {
     return matrixData.reduce((acc, curr) => acc + curr.totalQty, 0);
   }, [matrixData]);
 
-  // Action: Update Order Status
+  const openOrderDetail = (ord: ParentOrder) => {
+    setDetailSignature(null);
+    setDetailSigMessage('');
+    setSelectedOrder(ord);
+  };
+
+  // Lazy Load: Muat 1 baris tanda tangan SVG dari Supabase hanya saat diminta staf TU
+  const handleLoadDetailSignature = async (orderId: string) => {
+    setIsLoadingDetailSig(true);
+    setDetailSigMessage('');
+    try {
+      const { data, error } = await supabase
+        .from('parent_order_signatures')
+        .select('parent_order_id, signature_svg, signer_name, signer_relation, signed_at, signed_by_staff')
+        .eq('parent_order_id', orderId)
+        .maybeSingle();
+
+      if (error) {
+        setDetailSigMessage('Tabel tanda tangan belum tersedia. Pastikan skrip SQL Tahap 1 sudah dijalankan.');
+      } else if (!data || !data.signature_svg) {
+        setDetailSigMessage('Belum ada tanda tangan digital tersimpan untuk pesanan ini.');
+      } else {
+        setDetailSignature(data);
+      }
+    } catch {
+      setDetailSigMessage('Gagal memuat tanda tangan digital.');
+    } finally {
+      setIsLoadingDetailSig(false);
+    }
+  };
+
+  // Cetak Invoice Resmi (mencatat stempel invoice_printed_at sebagai syarat wajib sebelum barang keluar)
+  const handlePrintInvoice = async (order: ParentOrder) => {
+    const now = new Date().toISOString();
+    const staffName = user?.name || user?.username || 'Petugas Sekolah';
+    const invNum = order.invoice_number || `INV-${order.id}`;
+
+    const invoicePatch: Partial<ParentOrder> = {
+      invoice_number: invNum,
+      invoice_printed_at: order.invoice_printed_at || now,
+      invoice_printed_by: order.invoice_printed_by || staffName,
+    };
+
+    try {
+      await supabase
+        .from('parent_orders')
+        .update(invoicePatch)
+        .eq('id', order.id);
+    } catch (e) {
+      console.warn('Catatan update invoice_printed_at:', e);
+    }
+
+    // Perbarui state lokal agar tombol serah terima langsung terbuka setelah cetak Invoice
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, ...invoicePatch } : o))
+    );
+    if (selectedOrder && selectedOrder.id === order.id) {
+      setSelectedOrder((prev) => (prev ? { ...prev, ...invoicePatch } : null));
+    }
+    if (handoverOrder && handoverOrder.id === order.id) {
+      setHandoverOrder((prev) => (prev ? { ...prev, ...invoicePatch } : null));
+    }
+
+    // Beri jeda 120ms agar DOM area cetak sudah sinkron sebelum dialog print muncul
+    setTimeout(() => {
+      window.print();
+    }, 120);
+  };
+
+  // Buka Modal Serah Terima Resmi Anti-Manipulasi
+  const openHandoverModal = (order: ParentOrder) => {
+    setSelectedOrder(null);
+    setHandoverOrder(order);
+    setHandoverMode('pin');
+    setPinInput('');
+    setRecipientNameInput(order.parent_name || order.student_name || '');
+    setRecipientRelationInput('Orang Tua / Wali');
+    setOverrideReasonInput('');
+    setHandoverSvg(null);
+    setHandoverError('');
+  };
+
+  // Eksekusi Serah Terima Resmi (Wajib Invoice + Verifikasi PIN / Audit + TTD Vektor SVG)
+  const handleConfirmHandover = async () => {
+    if (!handoverOrder) return;
+    setHandoverError('');
+
+    // Syarat 1: Wajib Cetak Invoice
+    if (!handoverOrder.invoice_printed_at) {
+      setHandoverError('Wajib cetak Invoice resmi terlebih dahulu sebelum menyerahkan seragam.');
+      return;
+    }
+
+    // Syarat 2: Nama Penerima & Verifikasi PIN / Override
+    const cleanRecipient = recipientNameInput.trim();
+    if (!cleanRecipient) {
+      setHandoverError('Nama penerima seragam wajib diisi.');
+      return;
+    }
+
+    if (handoverMode === 'pin') {
+      const cleanPin = pinInput.replace(/\D/g, '');
+      if (cleanPin.length !== 4) {
+        setHandoverError('Masukkan 4 digit Kode Ambil dari aplikasi Kanvas orang tua.');
+        return;
+      }
+    } else {
+      if (!overrideReasonInput.trim()) {
+        setHandoverError('Harap isi alasan mengapa serah terima dilakukan tanpa Kode Ambil (untuk catatan audit Koordinator Jenjang).');
+        return;
+      }
+    }
+
+    // Syarat 3: Wajib Tanda Tangan Vektor SVG
+    if (!handoverSvg) {
+      setHandoverError('Tanda tangan digital orang tua / penerima wajib diisi pada kotak tanda tangan.');
+      return;
+    }
+
+    setIsUpdating(true);
+    try {
+      // Verifikasi PIN 4 digit langsung di server Supabase (tanpa membocorkan pickup_pin ke browser)
+      if (handoverMode === 'pin') {
+        const cleanPin = pinInput.replace(/\D/g, '');
+        const { data: pinMatch, error: pinErr } = await supabase
+          .from('parent_orders')
+          .select('id')
+          .eq('id', handoverOrder.id)
+          .eq('pickup_pin', cleanPin)
+          .maybeSingle();
+
+        if (pinErr) {
+          setHandoverError(
+            'Kolom verifikasi PIN belum aktif di Supabase. Jalankan skrip "supabase_tahap1_handover_koordinator.sql" di Supabase SQL Editor terlebih dahulu.'
+          );
+          setIsUpdating(false);
+          return;
+        }
+
+        if (!pinMatch) {
+          setHandoverError(
+            'Kode Ambil 4 digit TIDAK COCOK! Mohon minta orang tua mengecek ulang 4 digit PIN pada menu Pesanan Saya di Kanvas.'
+          );
+          setIsUpdating(false);
+          return;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const staffName = user?.name || user?.username || 'Petugas Sekolah';
+      const invNum = handoverOrder.invoice_number || `INV-${handoverOrder.id}`;
+      const relation = handoverMode === 'pin' ? 'Orang Tua / Wali' : recipientRelationInput;
+
+      // 1. Simpan tanda tangan Vektor SVG ke tabel terpisah parent_order_signatures (hemat bandwidth Lazy Load)
+      const { error: sigErr } = await supabase
+        .from('parent_order_signatures')
+        .upsert(
+          [
+            {
+              parent_order_id: handoverOrder.id,
+              signature_svg: handoverSvg,
+              signer_name: cleanRecipient,
+              signer_relation: relation,
+              signed_at: now,
+              signed_by_staff: staffName,
+            },
+          ],
+          { onConflict: 'parent_order_id' }
+        );
+
+      if (sigErr) {
+        setHandoverError(
+          `Gagal menyimpan tanda tangan digital: ${sigErr.message}. Pastikan skrip SQL Tahap 1 sudah dijalankan di Supabase.`
+        );
+        setIsUpdating(false);
+        return;
+      }
+
+      // 2. Perbarui status pesanan menjadi completed beserta jejak audit
+      const updates: Partial<ParentOrder> = {
+        status: 'completed',
+        completed_at: now,
+        completed_by: staffName,
+        invoice_number: invNum,
+        invoice_printed_at: handoverOrder.invoice_printed_at || now,
+        invoice_printed_by: handoverOrder.invoice_printed_by || staffName,
+        handover_mode: handoverMode,
+        handover_recipient_name: cleanRecipient,
+        handover_recipient_relation: relation,
+        handover_override_reason: handoverMode === 'override' ? overrideReasonInput.trim() : undefined,
+        needs_audit: handoverMode === 'override',
+      };
+
+      const { error: updErr } = await supabase
+        .from('parent_orders')
+        .update(updates)
+        .eq('id', handoverOrder.id);
+
+      if (updErr) {
+        setHandoverError(`Gagal menyelesaikan pesanan: ${updErr.message}`);
+        setIsUpdating(false);
+        return;
+      }
+
+      const updatedOrder: ParentOrder = { ...handoverOrder, ...updates };
+      setOrders((prev) =>
+        prev.map((o) => (o.id === handoverOrder.id ? updatedOrder : o))
+      );
+
+      // Siapkan pratinjau detail + TTD yang baru disimpan agar staf bisa langsung cetak ulang Invoice bertanda tangan jika perlu
+      setDetailSignature({
+        parent_order_id: handoverOrder.id,
+        signature_svg: handoverSvg,
+        signer_name: cleanRecipient,
+        signer_relation: relation,
+        signed_at: now,
+        signed_by_staff: staffName,
+      });
+      setHandoverOrder(null);
+      setSelectedOrder(updatedOrder);
+
+      alert(
+        `✅ Serah terima pesanan #${handoverOrder.id} SELESAI!\n` +
+        `Invoice: ${invNum}\n` +
+        `Penerima: ${cleanRecipient} (${relation})\n` +
+        `Tanda tangan digital berhasil tersimpan.` +
+        (handoverMode === 'override' ? '\n⚠️ Tercatat sebagai serah terima Tanpa Kode (Audit Koordinator Jenjang).' : '')
+      );
+    } catch (err) {
+      console.error('Error completing handover:', err);
+      setHandoverError('Terjadi kesalahan sistem saat menyelesaikan serah terima.');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  // Action: Update Order Status (Verifikasi Bayar & Tandai Siap Diambil)
   const handleUpdateStatus = async (
     order: ParentOrder,
-    newStatus: 'processing' | 'ready_for_pickup' | 'completed' | 'cancelled',
+    newStatus: 'processing' | 'ready_for_pickup' | 'cancelled',
     actionDesc: string
   ) => {
     if (!window.confirm(`Konfirmasi: Apakah Anda yakin ingin memproses pesanan #${order.id} ke status "${actionDesc}"?`)) {
@@ -259,9 +545,6 @@ export default function SchoolKanvasOrders() {
       } else if (newStatus === 'ready_for_pickup') {
         updates.ready_at = now;
         updates.ready_by = staffName;
-      } else if (newStatus === 'completed') {
-        updates.completed_at = now;
-        updates.completed_by = staffName;
       }
 
       const { error } = await supabase
@@ -574,88 +857,118 @@ export default function SchoolKanvasOrders() {
           </div>
         )}
 
-        {/* Cetak Bukti Satuan (Single Order) */}
-        {selectedOrder && !showChecklistModal && !showMatrixModal && (
-          <div className="print-single-order-wrapper">
-            <div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: '10px', marginBottom: '14px' }}>
-              <h2 style={{ margin: '0 0 4px 0', fontSize: '1.2rem', fontWeight: 800 }}>BPK PENABUR - KOPERASI SISWA</h2>
-              <h3 style={{ margin: '0 0 4px 0', fontSize: '1.05rem', fontWeight: 700 }}>BUKTI SERAH TERIMA SERAGAM</h3>
-              <div style={{ fontSize: '0.85rem' }}>No. Order: <strong>#{selectedOrder.id}</strong></div>
-            </div>
+        {/* Cetak Invoice & Bukti Serah Terima Satuan (Aktif dari Modal Detail maupun Modal Serah Terima) */}
+        {(selectedOrder || handoverOrder) && !showChecklistModal && !showMatrixModal && (() => {
+          const printOrd = selectedOrder || handoverOrder!;
+          const printInvNo = printOrd.invoice_number || `INV-${printOrd.id}`;
+          const printSig = selectedOrder && detailSignature?.parent_order_id === printOrd.id ? detailSignature : null;
+          return (
+            <div className="print-single-order-wrapper">
+              <div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: '10px', marginBottom: '14px' }}>
+                <h2 style={{ margin: '0 0 4px 0', fontSize: '1.2rem', fontWeight: 800 }}>BPK PENABUR - KOPERASI SISWA</h2>
+                <h3 style={{ margin: '0 0 4px 0', fontSize: '1.05rem', fontWeight: 700 }}>INVOICE &amp; BUKTI SERAH TERIMA SERAGAM</h3>
+                <div style={{ fontSize: '0.85rem' }}>
+                  No. Invoice: <strong>{printInvNo}</strong> &nbsp;|&nbsp; No. Order: <strong>#{printOrd.id}</strong>
+                </div>
+              </div>
 
-            <table style={{ width: '100%', marginBottom: '14px', fontSize: '0.85rem' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '120px', fontWeight: 700 }}>Nama Siswa:</td>
-                  <td>{selectedOrder.student_name}</td>
-                  <td style={{ width: '120px', fontWeight: 700 }}>Unit Sekolah:</td>
-                  <td>{selectedOrder.school_name}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 700 }}>Kelas:</td>
-                  <td>{selectedOrder.student_class || '-'} {selectedOrder.student_nisn ? `(NISN: ${selectedOrder.student_nisn})` : ''}</td>
-                  <td style={{ fontWeight: 700 }}>Tahun Ajaran:</td>
-                  <td>{selectedOrder.academic_year || '2026/2027'}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 700 }}>Wali Murid:</td>
-                  <td>{selectedOrder.parent_name} ({selectedOrder.parent_phone})</td>
-                  <td style={{ fontWeight: 700 }}>Status Pembayaran:</td>
-                  <td>{selectedOrder.payment_status === 'paid' ? 'LUNAS' : selectedOrder.payment_status}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <table className="print-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', marginBottom: '16px' }}>
-              <thead>
-                <tr style={{ background: '#f1f5f9' }}>
-                  <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', width: '35px' }}>No</th>
-                  <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'left' }}>Nama Seragam</th>
-                  <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', width: '70px' }}>Ukuran</th>
-                  <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', width: '50px' }}>Qty</th>
-                  <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', width: '90px' }}>Harga</th>
-                  <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', width: '100px' }}>Subtotal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedOrder.items?.map((it, idx) => (
-                  <tr key={idx}>
-                    <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center' }}>{idx + 1}</td>
-                    <td style={{ border: '1px solid #000', padding: '6px' }}>{it.product_name}</td>
-                    <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', fontWeight: 700 }}>{it.size || '-'}</td>
-                    <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center' }}>{it.quantity}</td>
-                    <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right' }}>Rp{(it.price_student || 0).toLocaleString('id-ID')}</td>
-                    <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', fontWeight: 700 }}>Rp{(it.subtotal || (it.price_student * it.quantity)).toLocaleString('id-ID')}</td>
+              <table style={{ width: '100%', marginBottom: '14px', fontSize: '0.85rem' }}>
+                <tbody>
+                  <tr>
+                    <td style={{ width: '125px', fontWeight: 700 }}>Nama Siswa:</td>
+                    <td>{printOrd.student_name}</td>
+                    <td style={{ width: '125px', fontWeight: 700 }}>Unit Sekolah:</td>
+                    <td>{printOrd.school_name}</td>
                   </tr>
-                ))}
-                <tr>
-                  <td colSpan={5} style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', fontWeight: 700 }}>Total Pembayaran:</td>
-                  <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', fontWeight: 800 }}>
-                    Rp{(selectedOrder.total_amount || 0).toLocaleString('id-ID')}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  <tr>
+                    <td style={{ fontWeight: 700 }}>Kelas:</td>
+                    <td>{printOrd.student_class || '-'} {printOrd.student_nisn ? `(NISN: ${printOrd.student_nisn})` : ''}</td>
+                    <td style={{ fontWeight: 700 }}>Tahun Ajaran:</td>
+                    <td>{printOrd.academic_year || '2026/2027'}</td>
+                  </tr>
+                  <tr>
+                    <td style={{ fontWeight: 700 }}>Wali Murid:</td>
+                    <td>{printOrd.parent_name} ({printOrd.parent_phone})</td>
+                    <td style={{ fontWeight: 700 }}>Status Bayar:</td>
+                    <td>{printOrd.payment_status === 'paid' ? 'LUNAS' : printOrd.payment_status}</td>
+                  </tr>
+                  <tr>
+                    <td style={{ fontWeight: 700 }}>Tanggal Cetak:</td>
+                    <td>{new Date().toLocaleString('id-ID')}</td>
+                    <td style={{ fontWeight: 700 }}>Verifikasi Ambil:</td>
+                    <td>
+                      {printOrd.handover_mode === 'pin'
+                        ? 'PIN 4 Digit Kanvas (Terverifikasi)'
+                        : printOrd.handover_mode === 'override'
+                          ? 'Tanpa Kode (Catatan Audit)'
+                          : 'Menunggu Serah Terima'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
 
-            <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-              <div style={{ textAlign: 'center', width: '200px' }}>
-                <div>Diserahkan Oleh:</div>
-                <div style={{ marginTop: '50px', borderBottom: '1px solid #000', fontWeight: 700 }}>
-                  {selectedOrder.completed_by || user?.name || user?.username || 'Petugas Sekolah'}
-                </div>
-                <div style={{ fontSize: '0.75rem', marginTop: '2px' }}>Staf Tata Usaha / Sekolah</div>
-              </div>
+              <table className="print-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', marginBottom: '16px' }}>
+                <thead>
+                  <tr style={{ background: '#f1f5f9' }}>
+                    <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', width: '35px' }}>No</th>
+                    <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'left' }}>Nama Seragam</th>
+                    <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', width: '70px' }}>Ukuran</th>
+                    <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', width: '50px' }}>Qty</th>
+                    <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', width: '90px' }}>Harga</th>
+                    <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', width: '100px' }}>Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {printOrd.items?.map((it, idx) => (
+                    <tr key={idx}>
+                      <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center' }}>{idx + 1}</td>
+                      <td style={{ border: '1px solid #000', padding: '6px' }}>{it.product_name}</td>
+                      <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center', fontWeight: 700 }}>{it.size || '-'}</td>
+                      <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center' }}>{it.quantity}</td>
+                      <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right' }}>Rp{(it.price_student || 0).toLocaleString('id-ID')}</td>
+                      <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', fontWeight: 700 }}>Rp{(it.subtotal || (it.price_student * it.quantity)).toLocaleString('id-ID')}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td colSpan={5} style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', fontWeight: 700 }}>Total Pembayaran:</td>
+                    <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right', fontWeight: 800 }}>
+                      Rp{(printOrd.total_amount || 0).toLocaleString('id-ID')}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
 
-              <div style={{ textAlign: 'center', width: '200px' }}>
-                <div>Diterima Oleh:</div>
-                <div style={{ marginTop: '50px', borderBottom: '1px solid #000', fontWeight: 700 }}>
-                  ( {selectedOrder.student_name} / Wali )
+              <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
+                <div style={{ textAlign: 'center', width: '210px' }}>
+                  <div>Diserahkan Oleh:</div>
+                  <div style={{ height: '66px' }} />
+                  <div style={{ borderBottom: '1px solid #000', fontWeight: 700 }}>
+                    {printOrd.completed_by || user?.name || user?.username || 'Petugas Sekolah'}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', marginTop: '2px' }}>Staf Tata Usaha / Sekolah</div>
                 </div>
-                <div style={{ fontSize: '0.75rem', marginTop: '2px' }}>Siswa / Orang Tua Murid</div>
+
+                <div style={{ textAlign: 'center', width: '230px' }}>
+                  <div>Diterima Oleh:</div>
+                  {printSig?.signature_svg ? (
+                    <div
+                      style={{ height: '66px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px' }}
+                      dangerouslySetInnerHTML={{ __html: printSig.signature_svg }}
+                    />
+                  ) : (
+                    <div style={{ height: '66px' }} />
+                  )}
+                  <div style={{ borderBottom: '1px solid #000', fontWeight: 700 }}>
+                    ( {printOrd.handover_recipient_name || `${printOrd.student_name} / Wali`} )
+                  </div>
+                  <div style={{ fontSize: '0.75rem', marginTop: '2px' }}>
+                    {printOrd.handover_recipient_relation || 'Siswa / Orang Tua Murid'}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* =========================================================================
@@ -896,7 +1209,7 @@ export default function SchoolKanvasOrders() {
                       {/* Rincian Seragam */}
                       <td>
                         <button
-                          onClick={() => setSelectedOrder(ord)}
+                          onClick={() => openOrderDetail(ord)}
                           style={{
                             background: '#f8fafc',
                             border: '1px solid #cbd5e1',
@@ -923,7 +1236,7 @@ export default function SchoolKanvasOrders() {
                         {ord.payment_receipt_url && (
                           <div style={{ marginTop: '3px' }}>
                             <button
-                              onClick={() => setSelectedOrder(ord)}
+                              onClick={() => openOrderDetail(ord)}
                               style={{ fontSize: '0.7rem', color: '#0284c7', background: 'none', border: 'none', padding: 0, textDecoration: 'underline', cursor: 'pointer', fontWeight: 600 }}
                             >
                               Bukti Transfer
@@ -988,23 +1301,40 @@ export default function SchoolKanvasOrders() {
 
                           {ord.status === 'ready_for_pickup' && (
                             <button
-                              onClick={() => handleUpdateStatus(ord, 'completed', 'Selesai / Serahkan Seragam')}
+                              onClick={() => openHandoverModal(ord)}
                               disabled={isUpdating}
                               className="btn-action-sm btn-complete"
-                              title="Serahkan seragam ke siswa/wali murid dan selesaikan pesanan"
+                              title="Wajib Cetak Invoice + Verifikasi PIN 4 Digit + TTD Orang Tua"
                             >
-                              🤝 Serahkan (Selesai)
+                              🤝 Serahkan (Invoice &amp; TTD)
                             </button>
                           )}
 
                           {ord.status === 'completed' && (
-                            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
-                              Diserahkan {ord.completed_by ? `oleh ${ord.completed_by}` : ''}
-                            </span>
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                              <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
+                                Diserahkan {ord.completed_by ? `oleh ${ord.completed_by}` : ''}
+                              </span>
+                              {ord.needs_audit && (
+                                <span
+                                  style={{
+                                    fontSize: '0.66rem',
+                                    background: '#fef3c7',
+                                    color: '#92400e',
+                                    border: '1px solid #fcd34d',
+                                    padding: '1px 6px',
+                                    borderRadius: '999px',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  ⚠️ Tanpa Kode (Audit)
+                                </span>
+                              )}
+                            </div>
                           )}
 
                           <button
-                            onClick={() => setSelectedOrder(ord)}
+                            onClick={() => openOrderDetail(ord)}
                             style={{
                               background: 'none',
                               border: 'none',
@@ -1014,7 +1344,7 @@ export default function SchoolKanvasOrders() {
                               textDecoration: 'underline',
                             }}
                           >
-                            Detail & Cetak
+                            Detail &amp; Invoice
                           </button>
                         </div>
                       </td>
@@ -1146,7 +1476,8 @@ export default function SchoolKanvasOrders() {
 
             {/* Riwayat Timeline Status */}
             <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '12px', marginBottom: '16px', fontSize: '0.78rem', color: '#64748b' }}>
-              <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Riwayat Status:</div>
+              <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Riwayat Status &amp; Invoice:</div>
+              <div>🧾 No. Invoice: <strong style={{ color: '#0F2C59' }}>{selectedOrder.invoice_number || `INV-${selectedOrder.id}`}</strong></div>
               <div>📅 Dibuat: {selectedOrder.created_at ? new Date(selectedOrder.created_at).toLocaleString('id-ID') : '-'}</div>
               {selectedOrder.verified_at && (
                 <div>✔️ Diverifikasi: {new Date(selectedOrder.verified_at).toLocaleString('id-ID')} {selectedOrder.verified_by ? `(oleh ${selectedOrder.verified_by})` : ''}</div>
@@ -1154,20 +1485,68 @@ export default function SchoolKanvasOrders() {
               {selectedOrder.ready_at && (
                 <div>🎒 Siap Diambil: {new Date(selectedOrder.ready_at).toLocaleString('id-ID')} {selectedOrder.ready_by ? `(oleh ${selectedOrder.ready_by})` : ''}</div>
               )}
+              {selectedOrder.invoice_printed_at && (
+                <div>🖨️ Invoice Dicetak: {new Date(selectedOrder.invoice_printed_at).toLocaleString('id-ID')} {selectedOrder.invoice_printed_by ? `(oleh ${selectedOrder.invoice_printed_by})` : ''}</div>
+              )}
               {selectedOrder.completed_at && (
-                <div>🤝 Selesai: {new Date(selectedOrder.completed_at).toLocaleString('id-ID')} {selectedOrder.completed_by ? `(oleh ${selectedOrder.completed_by})` : ''}</div>
+                <div>
+                  🤝 Selesai: {new Date(selectedOrder.completed_at).toLocaleString('id-ID')} {selectedOrder.completed_by ? `(oleh ${selectedOrder.completed_by})` : ''}
+                  {selectedOrder.handover_recipient_name ? ` — Diterima oleh ${selectedOrder.handover_recipient_name}` : ''}
+                  {selectedOrder.handover_mode === 'pin' ? ' [PIN 4 Digit ✓]' : selectedOrder.handover_mode === 'override' ? ' [⚠️ Tanpa Kode / Audit]' : ''}
+                </div>
               )}
             </div>
+
+            {/* Bukti Tanda Tangan Digital (Lazy Load: hanya diambil dari tabel terpisah saat diklik) */}
+            {selectedOrder.status === 'completed' && (
+              <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '12px', borderRadius: '12px', marginBottom: '16px', fontSize: '0.8rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontWeight: 700, color: '#065f46' }}>✍️ Bukti Tanda Tangan Penerima</span>
+                  {selectedOrder.needs_audit && (
+                    <span style={{ fontSize: '0.7rem', background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '999px', fontWeight: 700 }}>
+                      ⚠️ Jalur Tanpa Kode (Audit)
+                    </span>
+                  )}
+                </div>
+                {detailSignature && detailSignature.parent_order_id === selectedOrder.id ? (
+                  <div style={{ background: '#ffffff', border: '1px solid #d1fae5', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
+                    <div
+                      style={{ maxWidth: '300px', margin: '0 auto' }}
+                      dangerouslySetInnerHTML={{ __html: detailSignature.signature_svg }}
+                    />
+                    <div style={{ fontSize: '0.73rem', color: '#475569', marginTop: '6px' }}>
+                      Ditandatangani oleh <strong>{detailSignature.signer_name || selectedOrder.handover_recipient_name || '-'}</strong>
+                      {detailSignature.signer_relation ? ` (${detailSignature.signer_relation})` : ''}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <button
+                      type="button"
+                      disabled={isLoadingDetailSig}
+                      onClick={() => handleLoadDetailSignature(selectedOrder.id)}
+                      className="btn-action-sm"
+                      style={{ background: '#ffffff', color: '#065f46', border: '1px solid #34d399', width: '100%', justifyContent: 'center' }}
+                    >
+                      {isLoadingDetailSig ? '⏳ Memuat Tanda Tangan...' : '✍️ Muat & Tampilkan Bukti Tanda Tangan (Lazy Load)'}
+                    </button>
+                    {detailSigMessage && (
+                      <div style={{ marginTop: '6px', fontSize: '0.74rem', color: '#b45309' }}>{detailSigMessage}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Action Buttons in Modal */}
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
               <button
-                onClick={() => window.print()}
+                onClick={() => handlePrintInvoice(selectedOrder)}
                 className="btn-action-sm"
-                style={{ background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1' }}
-                title="Cetak lembar bukti serah terima seragam siswa ini"
+                style={{ background: '#f1f5f9', color: '#0F2C59', border: '1px solid #94a3b8' }}
+                title="Cetak Invoice Resmi & catat stempel cetak"
               >
-                🖨️ Cetak Lembar Serah Terima
+                🖨️ Cetak Invoice Resmi
               </button>
 
               {selectedOrder.status === 'submitted' && (
@@ -1192,11 +1571,11 @@ export default function SchoolKanvasOrders() {
 
               {selectedOrder.status === 'ready_for_pickup' && (
                 <button
-                  onClick={() => handleUpdateStatus(selectedOrder, 'completed', 'Selesai / Serahkan Seragam')}
+                  onClick={() => openHandoverModal(selectedOrder)}
                   disabled={isUpdating}
                   className="btn-action-sm btn-complete"
                 >
-                  🤝 Serahkan ke Siswa (Selesai)
+                  🤝 Serahkan ke Siswa (Invoice &amp; TTD)
                 </button>
               )}
 
@@ -1207,6 +1586,285 @@ export default function SchoolKanvasOrders() {
               >
                 Tutup
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 1B: SERAH TERIMA RESMI ANTI-MANIPULASI (WAJIB INVOICE + PIN + E-SIGNATURE)
+      ========================================================================== */}
+      {handoverOrder && (
+        <div className="kanvas-modal-overlay no-print" onClick={() => !isUpdating && setHandoverOrder(null)}>
+          <div className="kanvas-modal-box" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="kanvas-modal-header">
+              <div>
+                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>
+                  Verifikasi Serah Terima Seragam (Anti-Manipulasi Stok)
+                </span>
+                <h3 className="kanvas-modal-title">
+                  #{handoverOrder.id} — {handoverOrder.student_name}
+                </h3>
+              </div>
+              <button
+                className="kanvas-modal-close"
+                disabled={isUpdating}
+                onClick={() => setHandoverOrder(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* SYARAT 1: WAJIB CETAK INVOICE */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  border: handoverOrder.invoice_printed_at ? '1.5px solid #34d399' : '1.5px solid #fbbf24',
+                  background: handoverOrder.invoice_printed_at ? '#ecfdf5' : '#fffbeb',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.84rem', color: handoverOrder.invoice_printed_at ? '#065f46' : '#92400e' }}>
+                    {handoverOrder.invoice_printed_at
+                      ? '✅ Langkah 1: Invoice Resmi Sudah Dicetak'
+                      : '⚠️ Langkah 1 (Wajib): Cetak Invoice Resmi Terlebih Dahulu'}
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#475569', marginTop: '2px' }}>
+                    No. Invoice: <strong>{handoverOrder.invoice_number || `INV-${handoverOrder.id}`}</strong>
+                    {handoverOrder.invoice_printed_at
+                      ? ` • Dicetak ${new Date(handoverOrder.invoice_printed_at).toLocaleString('id-ID')}`
+                      : ' • Barang hanya boleh keluar setelah Invoice dicetak.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handlePrintInvoice(handoverOrder)}
+                  disabled={isUpdating}
+                  className="btn-action-sm"
+                  style={{ background: '#0F2C59', color: '#ffffff' }}
+                >
+                  🖨️ {handoverOrder.invoice_printed_at ? 'Cetak Ulang Invoice' : 'Cetak Invoice Sekarang'}
+                </button>
+              </div>
+
+              {/* SYARAT 2: VERIFIKASI PIN 4 DIGIT ATAU JALUR DARURAT AUDIT */}
+              <div style={{ padding: '14px', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#0F2C59', marginBottom: '10px' }}>
+                  🔐 Langkah 2: Verifikasi Identitas Penerima
+                </div>
+
+                {/* Switcher Mode PIN vs Tanpa Kode */}
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHandoverMode('pin');
+                      setHandoverError('');
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: handoverMode === 'pin' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                      background: handoverMode === 'pin' ? '#e0f2fe' : '#ffffff',
+                      color: handoverMode === 'pin' ? '#0369a1' : '#475569',
+                      fontWeight: 700,
+                      fontSize: '0.78rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    🔐 Pakai Kode Ambil 4 Digit (Utama)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHandoverMode('override');
+                      setHandoverError('');
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: handoverMode === 'override' ? '2px solid #d97706' : '1px solid #cbd5e1',
+                      background: handoverMode === 'override' ? '#fef3c7' : '#ffffff',
+                      color: handoverMode === 'override' ? '#92400e' : '#475569',
+                      fontWeight: 700,
+                      fontSize: '0.78rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ⚠️ Tanpa Kode / Ortu Tidak Bawa HP
+                  </button>
+                </div>
+
+                {handoverMode === 'pin' ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                        Kode Ambil 4 Digit (dari HP Ortu): *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="Contoh: 4829"
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        disabled={isUpdating}
+                        style={{
+                          width: '100%',
+                          padding: '9px 12px',
+                          borderRadius: '8px',
+                          border: '1.5px solid #0284c7',
+                          fontSize: '1.1rem',
+                          fontFamily: 'monospace',
+                          fontWeight: 800,
+                          letterSpacing: '0.35em',
+                          textAlign: 'center',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                        Nama Penerima Seragam: *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Nama Orang Tua / Wali"
+                        value={recipientNameInput}
+                        onChange={(e) => setRecipientNameInput(e.target.value)}
+                        disabled={isUpdating}
+                        style={{
+                          width: '100%',
+                          padding: '9px 12px',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          fontSize: '0.84rem',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ padding: '8px 10px', borderRadius: '8px', background: '#fef3c7', border: '1px solid #fcd34d', fontSize: '0.75rem', color: '#92400e', fontWeight: 600 }}>
+                      ⚠️ Jalur darurat ini akan otomatis memberi <strong>Bendera Kuning (Perlu Audit)</strong> pada Dashboard Koordinator Jenjang.
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                          Nama Pengambil Fisik: *
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Nama lengkap pengambil"
+                          value={recipientNameInput}
+                          onChange={(e) => setRecipientNameInput(e.target.value)}
+                          disabled={isUpdating}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.83rem', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                          Hubungan dengan Siswa: *
+                        </label>
+                        <select
+                          value={recipientRelationInput}
+                          onChange={(e) => setRecipientRelationInput(e.target.value)}
+                          disabled={isUpdating}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.83rem', boxSizing: 'border-box' }}
+                        >
+                          <option value="Orang Tua / Wali">Orang Tua / Wali</option>
+                          <option value="Siswa Langsung">Siswa Langsung</option>
+                          <option value="Sopir / Pengantar">Sopir / Pengantar</option>
+                          <option value="Kakak / Keluarga">Kakak / Keluarga</option>
+                          <option value="Lainnya">Lainnya</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                        Alasan Tanpa Kode Ambil: *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Contoh: Orang tua tidak membawa HP / diwakilkan sopir"
+                        value={overrideReasonInput}
+                        onChange={(e) => setOverrideReasonInput(e.target.value)}
+                        disabled={isUpdating}
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.83rem', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* SYARAT 3: WAJIB TANDA TANGAN DIGITAL VEKTOR SVG */}
+              <div style={{ padding: '14px', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#f8fafc' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#0F2C59', marginBottom: '8px' }}>
+                  ✍️ Langkah 3 (Wajib): Tanda Tangan Digital Penerima
+                </div>
+                <SignaturePadSvg onChange={setHandoverSvg} disabled={isUpdating} />
+              </div>
+
+              {handoverError && (
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: '0.8rem', fontWeight: 700 }}>
+                  ❌ {handoverError}
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setHandoverOrder(null)}
+                  disabled={isUpdating}
+                  className="btn-action-sm"
+                  style={{ background: '#e2e8f0', color: '#475569' }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmHandover}
+                  disabled={
+                    isUpdating ||
+                    !handoverOrder.invoice_printed_at ||
+                    !handoverSvg ||
+                    !recipientNameInput.trim() ||
+                    (handoverMode === 'pin' ? pinInput.length !== 4 : !overrideReasonInput.trim())
+                  }
+                  className="btn-action-sm btn-complete"
+                  style={{
+                    opacity:
+                      isUpdating ||
+                      !handoverOrder.invoice_printed_at ||
+                      !handoverSvg ||
+                      !recipientNameInput.trim() ||
+                      (handoverMode === 'pin' ? pinInput.length !== 4 : !overrideReasonInput.trim())
+                        ? 0.5
+                        : 1,
+                    cursor:
+                      isUpdating ||
+                      !handoverOrder.invoice_printed_at ||
+                      !handoverSvg ||
+                      !recipientNameInput.trim() ||
+                      (handoverMode === 'pin' ? pinInput.length !== 4 : !overrideReasonInput.trim())
+                        ? 'not-allowed'
+                        : 'pointer',
+                  }}
+                >
+                  {isUpdating ? '⏳ Memverifikasi & Menyimpan...' : '🤝 Selesaikan Serah Terima & Simpan TTD'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
