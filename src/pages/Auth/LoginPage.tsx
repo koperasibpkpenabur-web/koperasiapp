@@ -22,6 +22,7 @@ const LoginPage = () => {
     sekolah: '/school',
     pengurus: '/pengurus',
     guru_ots: '/school',
+    koordinator_jenjang: '/koordinator',
   };
 
   useEffect(() => {

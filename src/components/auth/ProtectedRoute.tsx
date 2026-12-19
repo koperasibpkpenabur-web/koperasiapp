@@ -128,6 +128,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
       sekolah: '/school',
       pengurus: '/pengurus',
       guru_ots: '/school',
+      koordinator_jenjang: '/koordinator',
     };
     return <Navigate to={roleHome[user.role]} replace />;
   }

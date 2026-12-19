@@ -121,6 +121,14 @@ const SchoolDashboard = () => {
           <div style={{ fontSize: '0.85rem', color: '#64748b' }}>Buat pesanan seragam dan buku baru ke Kopkar.</div>
         </Link>
         
+        {user?.role === 'sekolah' && (
+          <Link to="/school/stok-mutasi" className="school-stat-card" style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', gap: '8px', padding: '16px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px' }}>
+            <div className="stat-icon" style={{ fontSize: '1.8rem' }}>📦</div>
+            <div style={{ fontWeight: 700, fontSize: '1.1rem', color: '#1e293b' }}>Stok &amp; Mutasi Sekolah</div>
+            <div style={{ fontSize: '0.85rem', color: '#64748b' }}>Kartu stok otomatis, mutasi se-jenjang, &amp; pengembalian stok akhir.</div>
+          </Link>
+        )}
+
         {user?.role !== 'guru_ots' && (
           <Link to="/school/retur" className="school-stat-card" style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', gap: '8px', padding: '16px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', position: 'relative' }}>
             <div className="stat-icon" style={{ fontSize: '1.8rem' }}>↩️</div>

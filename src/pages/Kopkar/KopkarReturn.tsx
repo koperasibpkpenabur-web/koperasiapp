@@ -23,8 +23,9 @@ const KopkarReturn = () => {
   const { products } = useProducts();
   const { activeAcademicYear, academicYears } = useSettings();
 
-  // Filter tabs, tahun ajaran & search
+  // Filter tabs, tahun ajaran, kategori retur & search
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'koperasi_confirmed' | 'sekolah_dikirim' | 'koperasi_diterima' | 'rejected'>('pending');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'reguler' | 'stok_akhir'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [yearFilter, setYearFilter] = useState<string>(activeAcademicYear);
   const [hasCustomYear, setHasCustomYear] = useState(false);
@@ -105,13 +106,18 @@ const KopkarReturn = () => {
     else if (activeTab === 'koperasi_diterima') matchTab = r.status === 'koperasi_diterima';
     else if (activeTab === 'rejected') matchTab = r.status === 'rejected';
 
+    const isStokAkhir = r.returnCategory === 'stok_akhir' || r.reasonCategory === 'Pengembalian Stok Akhir';
+    const matchCategory =
+      categoryFilter === 'all' ||
+      (categoryFilter === 'stok_akhir' ? isStokAkhir : !isStokAkhir);
+
     const matchSearch =
       r.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.schoolName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.reason.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.items.some((it) => it.productName.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    return matchTab && matchSearch;
+    return matchTab && matchCategory && matchSearch;
   });
 
   const handleConfirmReturnClick = async (ret: ReturnRequest) => {
@@ -127,11 +133,17 @@ const KopkarReturn = () => {
   };
 
   const handleOpenReceiveModal = (ret: ReturnRequest) => {
+    const isStokAkhir = ret.returnCategory === 'stok_akhir' || ret.reasonCategory === 'Pengembalian Stok Akhir';
     setAcceptingReturn(ret);
     setAcceptedByName(user?.name ? `${user.name} (Kopkar)` : 'Staf Koperasi');
     setAcceptedAtDate(todayStr);
     setAcceptedAtTime(currentTimeStr);
-    setAcceptedNotes('Barang telah kami terima di gudang Koperasi dan diverifikasi.');
+    setIsRestockChecked(isStokAkhir);
+    setAcceptedNotes(
+      isStokAkhir
+        ? 'Pengembalian stok akhir periode telah diterima fisik di gudang Koperasi dan dimasukkan kembali ke stok gudang.'
+        : 'Barang telah kami terima di gudang Koperasi dan diverifikasi.'
+    );
     setAcceptError('');
   };
 
@@ -315,6 +327,25 @@ const KopkarReturn = () => {
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           <select
+            aria-label="Filter Kategori Retur"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as 'all' | 'reguler' | 'stok_akhir')}
+            style={{
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              fontSize: '0.86rem',
+              fontWeight: 600,
+            }}
+          >
+            <option value="all">Semua Kategori Retur</option>
+            <option value="reguler">↩️ Retur Reguler (Cacat/Salah Ukuran)</option>
+            <option value="stok_akhir">🏁 Retur Stok Akhir Periode</option>
+          </select>
+
+          <select
             aria-label="Filter Tahun Ajaran Asal Barang"
             value={yearFilter}
             onChange={(e) => {
@@ -377,6 +408,21 @@ const KopkarReturn = () => {
                 <div className="return-card-header">
                   <div className="return-card-meta">
                     <span className="return-id-badge">{ret.id}</span>
+                    {(ret.returnCategory === 'stok_akhir' || ret.reasonCategory === 'Pengembalian Stok Akhir') && (
+                      <span
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          background: '#fef3c7',
+                          color: '#92400e',
+                          border: '1px solid #fcd34d',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                        }}
+                      >
+                        🏁 Retur Stok Akhir Periode
+                      </span>
+                    )}
                     <span
                       style={{
                         fontSize: '0.75rem',

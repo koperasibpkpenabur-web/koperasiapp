@@ -235,6 +235,7 @@ const UserManagement = () => {
       sekolah: 'Sekolah',
       pengurus: 'Pengurus',
       guru_ots: 'Guru on the Spot',
+      koordinator_jenjang: 'Koordinator Jenjang',
     };
     return labels[role] || role;
   };

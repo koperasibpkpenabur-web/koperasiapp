@@ -10,6 +10,7 @@ interface CreateReturnInput {
   schoolName: string;
   schoolLevel?: SchoolLevel;
   academicYear: string;
+  returnCategory?: 'reguler' | 'stok_akhir';
   items: ReturnItem[];
   reasonCategory?: string;
   reason: string;
@@ -58,6 +59,9 @@ export function ReturnProvider({ children }: { children: ReactNode }) {
       schoolName: d.school_name,
       schoolLevel: d.school_level,
       academicYear: resolveAcademicYear(d.academic_year),
+      returnCategory:
+        d.return_category ||
+        (d.reason_category === 'Pengembalian Stok Akhir' ? 'stok_akhir' : 'reguler'),
       items: d.items,
       reasonCategory: d.reason_category,
       reason: d.reason,
@@ -155,14 +159,14 @@ export function ReturnProvider({ children }: { children: ReactNode }) {
         newId = generateReturnId();
       }
       
-      const newReturn = {
+      const newReturnBase = {
         id: newId,
         school_user_id: data.schoolUserId,
         school_name: data.schoolName,
         school_level: data.schoolLevel,
         academic_year: data.academicYear.trim(),
         items: data.items,
-        reason_category: data.reasonCategory || 'Lainnya',
+        reason_category: data.reasonCategory || (data.returnCategory === 'stok_akhir' ? 'Pengembalian Stok Akhir' : 'Lainnya'),
         reason: data.reason.trim(),
         departure_date: '-',
         departure_time: '-',
@@ -171,7 +175,17 @@ export function ReturnProvider({ children }: { children: ReactNode }) {
         created_at: new Date().toISOString(),
       };
 
-      const { error } = await supabase.from('returns').insert([newReturn]);
+      const newReturn = {
+        ...newReturnBase,
+        return_category: data.returnCategory || 'reguler',
+      };
+
+      let { error } = await supabase.from('returns').insert([newReturn]);
+      if (error && error.message && error.message.toLowerCase().includes('return_category')) {
+        // Fallback aman jika kolom return_category belum dimigrasi di Supabase
+        const fallbackRes = await supabase.from('returns').insert([newReturnBase]);
+        error = fallbackRes.error;
+      }
       if (error) {
         console.error('Error creating return:', error);
         return { success: false, error: error.message };

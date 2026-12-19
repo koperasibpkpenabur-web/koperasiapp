@@ -34,6 +34,7 @@ const UserManagement = lazyWithRetry(() => import('../pages/Admin/UserManagement
 const KanvasStudentManagement = lazyWithRetry(() => import('../pages/Admin/KanvasStudentManagement'));
 const SchoolDashboard = lazyWithRetry(() => import('../pages/School/SchoolDashboard'));
 const SchoolPemesanan = lazyWithRetry(() => import('../pages/School/SchoolPemesanan'));
+const SchoolStockMutation = lazyWithRetry(() => import('../pages/School/SchoolStockMutation'));
 const SchoolPayment = lazyWithRetry(() => import('../pages/School/SchoolPayment'));
 const KopkarDashboard = lazyWithRetry(() => import('../pages/Kopkar/KopkarDashboard'));
 const KopkarPesanan = lazyWithRetry(() => import('../pages/Kopkar/KopkarPesanan'));
@@ -69,6 +70,7 @@ const RootRedirect = () => {
     sekolah: '/school',
     pengurus: '/pengurus',
     guru_ots: '/school',
+    koordinator_jenjang: '/koordinator',
   };
 
   return <Navigate to={roleHome[user.role]} replace />;
@@ -182,6 +184,11 @@ const AppRoutes = () => {
           <Route path="school/kanvas-orders" element={
             <ProtectedRoute allowedRoles={['sekolah']}>
               <SchoolKanvasOrders />
+            </ProtectedRoute>
+          } />
+          <Route path="school/stok-mutasi" element={
+            <ProtectedRoute allowedRoles={['sekolah']}>
+              <SchoolStockMutation />
             </ProtectedRoute>
           } />
           <Route path="school/pelunasan" element={

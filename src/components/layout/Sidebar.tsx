@@ -251,6 +251,18 @@ const Sidebar = () => {
               {user.role === 'sekolah' && (
                 <li>
                   <NavLink
+                    to="/school/stok-mutasi"
+                    className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                    onClick={closeMobileNav}
+                  >
+                    <span className="nav-icon">📦</span>
+                    <span className="nav-text">Stok &amp; Mutasi Sekolah</span>
+                  </NavLink>
+                </li>
+              )}
+              {user.role === 'sekolah' && (
+                <li>
+                  <NavLink
                     to="/school/retur"
                     className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
                     onClick={closeMobileNav}

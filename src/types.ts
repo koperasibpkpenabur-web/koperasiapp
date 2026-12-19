@@ -1,6 +1,6 @@
-export type UserRole = 'admin' | 'kopkar' | 'sekolah' | 'pengurus' | 'guru_ots';
+export type UserRole = 'admin' | 'kopkar' | 'sekolah' | 'pengurus' | 'guru_ots' | 'koordinator_jenjang';
 
-export type SchoolLevel = 'TK' | 'SD' | 'SMP' | 'SMA' | 'SPK-SD' | 'SPK-SMP' | 'SPK-SMA' | 'SEMUA';
+export type SchoolLevel = 'TK' | 'SD' | 'SMP' | 'SMA' | 'SPK' | 'SPK-SD' | 'SPK-SMP' | 'SPK-SMA' | 'SEMUA';
 
 export interface User {
   id: string;
@@ -170,9 +170,12 @@ export interface ReturnItem {
   productId?: string;
   productCode?: string;
   productName: string;
+  size?: string;
   quantity: number;
   itemReason?: string;
 }
+
+export type ReturnCategory = 'reguler' | 'stok_akhir';
 
 export interface ReturnRequest {
   id: string;
@@ -180,6 +183,7 @@ export interface ReturnRequest {
   schoolName: string;
   schoolLevel?: SchoolLevel;
   academicYear?: string;      // Tahun Ajaran Asal Barang retur
+  returnCategory?: ReturnCategory | string; // 'reguler' | 'stok_akhir'
   items: ReturnItem[];
   reasonCategory?: string;    // Kategori alasan: Rusak, Cacat Jahitan, Salah Ukuran, Kelebihan, dll
   reason: string;             // Alasan retur detail
@@ -284,4 +288,46 @@ export interface StockMutation {
   actorUserId?: string;
   actorName?: string;
   notes?: string;
+}
+
+// --- Mutasi Stok Antar Sekolah Se-Jenjang (Disetujui Koordinator Jenjang) ---
+export type SchoolStockMutationStatus =
+  | 'pending'
+  | 'approved'
+  | 'shipped'
+  | 'received'
+  | 'rejected'
+  | 'cancelled';
+
+export interface SchoolStockMutationItem {
+  productId?: string;
+  code?: string;
+  name: string;
+  size?: string;
+  quantity: number;
+  priceKopkar?: number;
+  feeSchool?: number;
+  priceStudent?: number;
+}
+
+export interface SchoolStockMutation {
+  id: string;
+  academicYear: string;
+  schoolLevel: string;
+  fromSchoolName: string;
+  toSchoolName: string;
+  requestedBy?: string;
+  requestedByRole?: string;
+  status: SchoolStockMutationStatus;
+  items: SchoolStockMutationItem[];
+  notes?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  shippedBy?: string;
+  shippedAt?: string;
+  receivedBy?: string;
+  receivedAt?: string;
+  rejectedReason?: string;
+  createdAt: string;
+  updatedAt?: string;
 }
